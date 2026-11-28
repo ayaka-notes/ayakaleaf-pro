@@ -13,8 +13,28 @@ function getWindowValue(select: HTMLSelectElement): WindowKey {
 
 function getTabIdFromHash(): TabId {
   const hash = window.location.hash?.replace(/^#/, '') || ''
-  if (hash === 'user' || hash === 'project' || hash === 'storage') return hash
+  if (hash === 'user' || hash === 'project' || hash === 'storage' || hash === 'system')
+    return hash
   return 'user'
+}
+
+function fileStatsEnabled(root: HTMLElement): boolean {
+  return root.dataset.fileStats === 'true'
+}
+
+function visibleStats(root: HTMLElement) {
+  return STAT_CONFIG.filter(
+    stat => !stat.onlyWhenFileStats || fileStatsEnabled(root)
+  )
+}
+
+function renderEmpty(container: HTMLElement, title: string) {
+  container.innerHTML = ''
+  const note = document.createElement('p')
+  note.className = 'text-muted'
+  note.style.padding = '2rem'
+  note.textContent = `${title}: no data collected yet.`
+  container.appendChild(note)
 }
 
 async function initInstanceStatsPage() {
@@ -26,11 +46,23 @@ async function initInstanceStatsPage() {
 
   const renderWindow = async (window: WindowKey, tabId: TabId) => {
     const myRequestId = ++requestId
-    const jobs = STAT_CONFIG.filter(stat => stat.tabId === tabId).map(async stat => {
-      const series = await fetchSeries(stat.metric, window)
-      if (myRequestId !== requestId) return
-      await renderChart(stat, series.points)
-    })
+    const jobs = visibleStats(root)
+      .filter(stat => stat.tabId === tabId)
+      .map(async stat => {
+        const container = document.getElementById(stat.id)
+        if (!container) return
+        try {
+          const series = await fetchSeries(stat.metric, window)
+          if (myRequestId !== requestId) return
+          if (series.points.length === 0) {
+            renderEmpty(container, stat.title)
+            return
+          }
+          await renderChart(stat, series.points)
+        } catch (err) {
+          renderEmpty(container, stat.title)
+        }
+      })
     await Promise.allSettled(jobs)
   }
 
@@ -55,4 +87,3 @@ async function initInstanceStatsPage() {
 }
 
 void initInstanceStatsPage()
-

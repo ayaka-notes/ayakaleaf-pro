@@ -1,6 +1,6 @@
 export type WindowKey = 'month' | '6m' | 'year' | 'all'
 
-export type TabId = 'user' | 'project' | 'storage'
+export type TabId = 'user' | 'project' | 'storage' | 'system'
 
 export type StatKey =
   | 'active_projects'
@@ -11,6 +11,18 @@ export type StatKey =
   | 'mongodb_storage'
   | 'overleaf_storage'
   | 'redis_storage'
+  | 's3_storage'
+  | 'top10_projects'
+  | 'file_sizes'
+  | 'dormant_projects'
+  | 'deleted_volume'
+  | 'system_memory'
+  | 'cpu_load'
+  | 'uptime'
+  | 'disk_usage'
+  | 'disk_io'
+  | 'network_io'
+  | 'network_if_top'
 
 export interface SeriesPoint {
   day: number
@@ -29,9 +41,11 @@ export interface StatConfig {
   tabId: TabId
   title: string
   ylabel?: string
-  seriesCount: 1 | 2
+  /** 'stack' (default) sums the series; 'group' shows them side by side. */
+  barmode?: 'stack' | 'group'
   transform: (value: number) => number
-  colors: { y1: string; y2?: string }
-  labels: { y1?: string; y2?: string }
+  colors: string[]
+  labels: string[]
+  /** Only render when the deployment has a filestore configured. */
+  onlyWhenFileStats?: boolean
 }
-

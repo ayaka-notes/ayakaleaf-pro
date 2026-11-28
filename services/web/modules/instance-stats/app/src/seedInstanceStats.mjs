@@ -9,9 +9,21 @@ const SEGMENTED_STAT_DEFS = {
   user_count: { base: [900, 500], noise: [8, 6], min: [0, 0] }, // [standard, guest]
   project_count: { base: [1600], noise: [6], min: [0] },
   file_count: { base: [12000], noise: [80], min: [0] },
+  dormant_projects: { base: [300], noise: [12], min: [0] },
+  deleted_volume: { base: [45, 28, 12], noise: [5, 3, 2], min: [0, 0, 0] },
   mongodb_storage: { base: [9.5e9], noise: [4.5e7], min: [0] }, // bytes
   overleaf_storage: { base: [2.8e10], noise: [8.0e7], min: [0] }, // bytes
   redis_storage: { base: [4.2e8, 1.9e8], noise: [1.2e7, 7e6], min: [0, 0] }, // bytes
+  s3_storage: { base: [3.1e10, 8.5e9], noise: [1e8, 3e7], min: [0, 0] }, // bytes
+  top10_projects: { base: [5.2e9], noise: [2e7], min: [0] }, // bytes
+  file_sizes: { base: [38, 7], noise: [4, 2], min: [0, 0] }, // file counts
+  system_memory: { base: [1.2e10], noise: [5e8], min: [0] }, // bytes
+  cpu_load: { base: [2.2], noise: [0.8], min: [0] },
+  uptime: { base: [2.1e7], noise: [1e6], min: [0] }, // seconds
+  disk_usage: { base: [3.2e10, 2.9e10, 6e8], noise: [1e8, 5e7, 1e7], min: [0, 0, 0] }, // bytes
+  disk_io: { base: [4.2e9, 6.1e9], noise: [2e8, 3e8], min: [0, 0] }, // bytes/day
+  network_io: { base: [8.2e9, 3.1e9], noise: [4e8, 1.5e8], min: [0, 0] }, // bytes/day
+  network_if_top: { base: [7.6e9, 2.9e9], noise: [4e8, 1.5e8], min: [0, 0] }, // bytes/day
 }
 
 function toUtcMidnight(date) {
@@ -30,7 +42,9 @@ function generateValues(def, dayOffset) {
     const trend = base * (dayOffset * 0.0015)
     const jitter = randomInRange(-def.noise[i], def.noise[i])
     const seasonal = season * def.noise[i] * 0.6
-    return Math.max(def.min[i], Math.round(base + trend + jitter + seasonal))
+    const value = Math.max(def.min[i], base + trend + jitter + seasonal)
+    // Keep sub-unit values (e.g. CPU load) readable
+    return base >= 100 ? Math.round(value) : Math.round(value * 100) / 100
   })
 }
 

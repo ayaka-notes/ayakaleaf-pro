@@ -6,11 +6,16 @@ block entrypointVar
 	- entrypoint = 'modules/instance-stats/pages/instance-stats'
 
 block content
+	style(type='text/css')
+		| #instance-stats-root .ol-tabs .nav-tabs-container { overflow-x: visible; }
+		| #instance-stats-root .ol-tabs .nav-tabs { min-width: 0; flex-wrap: wrap; }
+		| #instance-stats-root .stat-chart { height: 380px; margin-bottom: 1rem; }
+
 	#main-content.content.content-alt
 		.container
 			.row
 				.col-sm-12
-					.card#instance-stats-root
+					.card#instance-stats-root(data-file-stats=typeof fileStatsAvailable !== 'undefined' && fileStatsAvailable ? 'true' : 'false')
 						.card-body
 							.page-header
 								h1 Instance statistics
@@ -26,32 +31,43 @@ block content
 
 							hr
 
-							// Charts (organized into tabs)
+							// Charts (organized into tabs, stacked full-width)
 							ol-tabs.ol-tabs(data-ol-bookmarkable-tabset)
 								.nav-tabs-container
 									ul.nav.nav-tabs.align-left(role='tablist')
 										+bookmarkable-tabset-header('user', 'User', true)
 										+bookmarkable-tabset-header('project', 'Project')
 										+bookmarkable-tabset-header('storage', 'Storage')
+										+bookmarkable-tabset-header('system', 'System')
 
 								.tab-content
 									.tab-pane.active(role='tabpanel' id='user')
-										.row(style='height:400px')
-											.col-md-6#active-users
-											.col-md-6#user-count
+										#active-users.stat-chart
+										#user-count.stat-chart
 
 									.tab-pane(role='tabpanel' id='project')
-										.row(style='height:400px')
-											.col-md-4#active-projects
-											.col-md-4#project-count
-											.col-md-4#file-count
+										#active-projects.stat-chart
+										#project-count.stat-chart
+										#file-count.stat-chart
+										#dormant-projects.stat-chart
+										#deleted-volume.stat-chart
 
 									.tab-pane(role='tabpanel' id='storage')
-										.row(style='height:400px')
-											.col-md-4#mongodb-storage
-											.col-md-4#overleaf-storage
-											.col-md-4#redis-storage
+										#mongodb-storage.stat-chart
+										#overleaf-storage.stat-chart
+										#redis-storage.stat-chart
+										#s3-storage.stat-chart
+										#top10-projects.stat-chart
+										#file-sizes.stat-chart
+
+									.tab-pane(role='tabpanel' id='system')
+										#system-memory.stat-chart
+										#cpu-load.stat-chart
+										#uptime.stat-chart
+										#disk-usage.stat-chart
+										#disk-io.stat-chart
+										#network-io.stat-chart
+										#network-if-top.stat-chart
 
 block prepend foot-scripts
 	script(src='https://cdn.plot.ly/plotly-3.0.1.min.js' charset='utf-8' nonce=scriptNonce defer=deferScripts)
-

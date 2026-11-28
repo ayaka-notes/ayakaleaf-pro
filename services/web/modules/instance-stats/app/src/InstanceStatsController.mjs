@@ -16,6 +16,18 @@ const STAT_KEYS = [
   'mongodb_storage',
   'overleaf_storage',
   'redis_storage',
+  's3_storage',
+  'top10_projects',
+  'file_sizes',
+  'dormant_projects',
+  'deleted_volume',
+  'system_memory',
+  'cpu_load',
+  'uptime',
+  'disk_usage',
+  'disk_io',
+  'network_io',
+  'network_if_top',
 ]
 
 const WINDOWS = {
@@ -35,11 +47,19 @@ function validateWindow(window) {
   return Object.hasOwn(WINDOWS, window)
 }
 
+function fileStatsAvailable() {
+  const filestore = Settings.filestore
+  if (!filestore?.stores) return false
+  const fileStores = Object.values(filestore.stores).filter(Boolean)
+  return fileStores.length > 0
+}
+
 async function page(req, res, next) {
   try {
     res.render(Path.resolve(__dirname, '../views/instance-stats'), {
       title: 'Instance Statistics',
       initialWindow: 'month',
+      fileStatsAvailable: fileStatsAvailable(),
     })
   } catch (err) {
     next(err)

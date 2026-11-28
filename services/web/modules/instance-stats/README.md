@@ -7,19 +7,55 @@ shown to site admins under **Admin → Instance Statistics** (`/admin/instance-s
 
 Each day (UTC midnight bucket) a cron job inside the web container records:
 
-| Metric             | Meaning                                                        |
-| ------------------ | -------------------------------------------------------------- |
-| `active_projects`  | projects updated in the last 24 h                               |
-| `active_users`     | users active in the last 24 h                                   |
-| `user_count`       | total registered users                                          |
-| `project_count`    | total projects                                                  |
-| `file_count`       | total docs/files                                                |
-| `mongodb_storage`  | `dbStats.totalSize` (bytes)                                     |
-| `overleaf_storage` | `du` of `/var/lib/overleaf` (bytes)                             |
-| `redis_storage`    | `[disk (AOF bytes), ram (used_memory bytes)]`                   |
+| Metric                | Meaning                                                        |
+| --------------------- | -------------------------------------------------------------- |
+| `active_projects`     | projects updated in the last 24 h                               |
+| `active_users`        | users active in the last 24 h                                   |
+| `user_count`          | total registered users                                          |
+| `project_count`       | total projects                                                  |
+| `file_count`          | total docs/files                                                |
+| `dormant_projects`    | projects with no update for 180+ days                           |
+| `deleted_volume`      | `[trashed projects, deleted projects, deleted users]`           |
+| `mongodb_storage`     | `dbStats.totalSize` (bytes)                                     |
+| `overleaf_storage`    | `du` of `/var/lib/overleaf` (bytes)                             |
+| `redis_storage`       | `[disk (AOF bytes), ram (used_memory bytes)]`                   |
+| `s3_storage`          | `[filestore bytes, history bytes]` across the configured S3 buckets (only when the S3 filestore backend is on) |
+| `top10_projects`      | total file bytes of the 10 largest projects (filestore, S3 or fs) |
+| `file_sizes`          | `[files 10–100 MB, files > 100 MB]`                              |
+| `system_memory`       | used memory (bytes, `MemTotal - MemAvailable`)                  |
+| `cpu_load`            | 1-minute load average                                           |
+| `uptime`              | seconds since boot                                              |
+| `disk_usage`          | `[used /, used /var/lib/overleaf, used /tmp]` (bytes, `df -B1`) |
+| `disk_io`             | `[read bytes, write bytes]` per day (delta of /proc/diskstats)  |
+| `network_io`          | `[in bytes, out bytes]` per day (delta of /proc/net/dev)        |
+| `network_if_top`      | same for the busiest interface by received bytes                |
+
+Cumulative kernel counters (network, disk) are stored under private statKeys
+(`network_counters`, `netif_counters:<iface>`, `disk_counters`) and the
+day-over-day delta is published; the first published delta after a reboot or
+first run is 0.
 
 Values are stored in the `instanceStats` Mongo collection (unique per
 `statKey` + day, upserted on re-runs).
+
+Not covered: compile counts (this build does not persist compile timestamps
+in Mongo) — noted as a known gap.
+
+## Historical data / backfill
+
+Count-based metrics can be reconstructed from the current database timestamps
+(`createdAt`, `lastActive`, `lastUpdated`, `deletedAt`). Run once after
+enabling to fill the past:
+
+```bash
+# backfill the retention window (default 365 days) up to yesterday
+node modules/instance-stats/app/src/backfillInstanceStats.mjs
+INSTANCE_STATS_BACKFILL_DAYS=90 node modules/instance-stats/app/src/backfillInstanceStats.mjs
+```
+
+Storage and system metrics cannot be backfilled; they accumulate real points
+day by day from the first collection run. Days that already contain real
+data are never overwritten by the backfill.
 
 ## Enabling
 
@@ -64,6 +100,9 @@ Run from `services/web` (inside the container: `docker exec -w /overleaf/service
 ```bash
 # collect today's snapshot now
 node modules/instance-stats/app/src/collectInstanceStats.mjs
+
+# fill historical count metrics from DB timestamps (see above)
+node modules/instance-stats/app/src/backfillInstanceStats.mjs
 
 # seed ~400 days of fake data for testing (clears real data first!)
 INSTANCE_STATS_SEED_DAYS=400 node modules/instance-stats/app/src/seedInstanceStats.mjs

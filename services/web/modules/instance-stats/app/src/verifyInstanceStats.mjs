@@ -37,7 +37,30 @@ async function main() {
     'mongodb_storage',
     'overleaf_storage',
     'redis_storage',
+    's3_storage',
+    'top10_projects',
+    'file_sizes',
+    'dormant_projects',
+    'deleted_volume',
+    'system_memory',
+    'cpu_load',
+    'uptime',
+    'disk_usage',
+    'disk_io',
+    'network_io',
+    'network_if_top',
   ]
+
+  const EXPECTED_LENGTHS = {
+    redis_storage: 2,
+    s3_storage: 2,
+    file_sizes: 2,
+    deleted_volume: 3,
+    disk_usage: 3,
+    disk_io: 2,
+    network_io: 2,
+    network_if_top: 2,
+  }
 
   const windowsToCheck = ['month', '6m', 'year', 'all']
 
@@ -57,21 +80,17 @@ async function main() {
         continue
       }
 
-      const expectTwo =
-        statKey === 'redis_storage' ||
+      const expectLen =
+        EXPECTED_LENGTHS[statKey] ??
         (segmentationEnabled &&
-          (statKey === 'active_users' ||
-            statKey === 'user_count'))
+        (statKey === 'active_users' || statKey === 'user_count')
+          ? 2
+          : 1)
       for (const [i, d] of docs.entries()) {
         const len = d.values?.length || 0
-        if (expectTwo && len < 2) {
+        if (len < expectLen) {
           throw new Error(
-            `${statKey} expected 2-series values, but got len=${len} (example index ${i}, window=${window})`
-          )
-        }
-        if (!expectTwo && len < 1) {
-          throw new Error(
-            `${statKey} expected 1-series values, but got len=${len} (example index ${i}, window=${window})`
+            `${statKey} expected ${expectLen}-series values, but got len=${len} (example index ${i}, window=${window})`
           )
         }
       }
