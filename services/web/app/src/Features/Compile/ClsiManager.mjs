@@ -26,6 +26,7 @@ import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import RedisWrapper from '../../infrastructure/RedisWrapper.mjs'
 import { getOutputFileURL } from './ClsiURLHelpers.mjs'
+import resolveCompileImageName from '../../util/compileImageName.mjs'
 
 // use the redis db with eviction policy enabled
 const rclient = RedisWrapper.client('clsi_cookie')
@@ -1185,6 +1186,11 @@ function _finaliseRequest(projectId, options, project, docs, files) {
   const hasPremiumCompiles = ['alpha', 'priority'].includes(
     options.compileGroup
   )
+  // A project's stored image can be stale if the deployment stopped offering
+  // it (e.g. the TeX Live compose env vars were rotated); fall back to the
+  // deployment default (TEX_LIVE_DOCKER_IMAGE) instead of letting the clsi
+  // reject the compile with `invalid image`.
+  const imageName = resolveCompileImageName(project.imageName)
   return {
     compile: {
       options: {
@@ -1193,7 +1199,7 @@ function _finaliseRequest(projectId, options, project, docs, files) {
         editorId: options.editorId,
         compiler: project.compiler,
         timeout: options.timeout,
-        imageName: project.imageName,
+        imageName,
         draft: Boolean(options.draft),
         // enable for premium compiles only
         png2pdf: Boolean(options.png2pdf) && hasPremiumCompiles,
@@ -1201,7 +1207,7 @@ function _finaliseRequest(projectId, options, project, docs, files) {
         enableCheckpoint:
           Boolean(options.checkpointing) &&
           hasPremiumCompiles &&
-          _imageHasCheckpointing(project.imageName),
+          _imageHasCheckpointing(imageName),
         stopOnFirstError: Boolean(options.stopOnFirstError),
         check: options.check,
         syncType: options.syncType,

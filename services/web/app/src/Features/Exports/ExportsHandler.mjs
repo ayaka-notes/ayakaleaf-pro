@@ -3,6 +3,7 @@ import ProjectGetter from '../Project/ProjectGetter.mjs'
 import ProjectHistoryHandler from '../Project/ProjectHistoryHandler.mjs'
 import ProjectRootDocManager from '../Project/ProjectRootDocManager.mjs'
 import UserGetter from '../User/UserGetter.mjs'
+import resolveCompileImageName from '../../util/compileImageName.mjs'
 import logger from '@overleaf/logger'
 import settings from '@overleaf/settings'
 import {
@@ -88,7 +89,8 @@ export default ExportsHandler = {
         v1ProjectId: project.overleaf != null ? project.overleaf.id : undefined,
         metadata: {
           compiler: project.compiler,
-          imageName: project.imageName,
+          // fall back to the deployment default for a stale stored image
+          imageName: resolveCompileImageName(project.imageName),
           title,
           description,
           author,
