@@ -1318,6 +1318,7 @@ module.exports = {
     'sandboxed-compiles',
     'symbol-palette',
     'track-changes',
+    'instance-stats',
     'template-gallery',
     'login-register',
     'oauth2-server',

@@ -76,6 +76,8 @@ nav.navbar.navbar-default.navbar-main.navbar-expand-lg(
 									+dropdown-menu-link-item(href='/admin/survey') Manage Surveys
 								if canDisplayScriptLogMenu
 									+dropdown-menu-link-item(href='/admin/script-logs') View Script Logs
+								if settings.instanceStats && settings.instanceStats.enabled
+									+dropdown-menu-link-item(href='/admin/instance-stats') Instance Statistics
 
 					// loop over header_extras
 					each item in nav.header_extras
