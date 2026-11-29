@@ -45,8 +45,9 @@ function activeStatId(): string | null {
   const m = hash.match(/^(user|project|storage|system)-(.+)$/)
   if (m) {
     statId = m[2]
-  } else if (hash) {
-    const pane = document.getElementById(hash)
+  } else {
+    // no (sub)tab hash yet → first active sub-pane of the visible main tab
+    const pane = document.getElementById(hash || 'user')
     statId = (pane?.querySelector('.tab-pane.active .stat-chart') as HTMLElement | null)?.id || null
   }
   return statId && STAT_CONFIG.some(s => s.id === statId) ? statId : null
