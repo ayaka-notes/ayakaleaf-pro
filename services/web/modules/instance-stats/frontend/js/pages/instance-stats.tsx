@@ -166,6 +166,8 @@ function initInstanceStatsPage() {
   }
 
   const renderActiveTab = () => {
+    const tabId = getTabIdFromHash()
+    syncWindowSelect(select, windowGroupForTab(root, tabId))
     void renderActive(getWindowValue(select), root, select)
   }
 
