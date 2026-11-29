@@ -134,7 +134,7 @@ export function registerInstanceStatsMetrics() {
       jobs.push(
         db()
           .command({ dbStats: 1 })
-          .then(s => set({ component: 'mongodb' }, s.size))
+          .then(s => set({ component: 'mongodb' }, s.totalSize ?? s.size ?? s.dataSize))
           .catch(err =>
             logger.warn({ err: String(err) }, 'instance stats: mongo dbStats failed')
           )
