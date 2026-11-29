@@ -99,7 +99,12 @@ export function registerInstanceStatsMetrics() {
 
   makeGauge(
     { name: 'overleaf_instance_users_total', help: 'Total registered users.' },
-    async set => set(await countDocuments('users'))
+    async set => {
+      const dbconn = mongoose.connection
+      const n = await countDocuments('users')
+      console.error('[IS-DBG] users_total readyState=', dbconn.readyState, 'n=', n, 'db=', dbconn.db && dbconn.db.databaseName)
+      set(n)
+    }
   )
   makeGauge(
     {
@@ -178,7 +183,11 @@ export function registerInstanceStatsMetrics() {
       name: 'overleaf_instance_top10_projects_bytes',
       help: 'File storage of the 10 largest projects (bytes).',
     },
-    set => latestStatValue('top10_projects').then(v => v && set(v[0]))
+    set =>
+      latestStatValue('top10_projects').then(v => {
+        console.error('[IS-DBG] top10 latestStatValue=', JSON.stringify(v))
+        if (v && v[0] !== undefined) set(v[0])
+      })
   )
   makeGauge(
     {
@@ -220,6 +229,7 @@ export function registerInstanceStatsMetrics() {
     { name: 'overleaf_instance_memory_used_bytes', help: 'Used host memory (bytes).' },
     async set => {
       const mem = await si.mem()
+      console.error('[IS-DBG] mem =', JSON.stringify(mem).slice(0, 120))
       set(mem.used)
     }
   )
