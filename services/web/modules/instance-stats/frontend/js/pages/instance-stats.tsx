@@ -165,9 +165,29 @@ function initInstanceStatsPage() {
     panelRoot.render(<CurrentValues />)
   }
 
+  // Sub-nav: make sub-tabs bookmarkable (same pattern as the main tabset) —
+  // clicking one sets the hash, which triggers the render below.
+  root.querySelectorAll('.subnav a[href^="#"]').forEach(a => {
+    a.addEventListener('click', () => {
+      const target = (a.getAttribute('href') || '').replace(/^#/, '')
+      if (target && target !== window.location.hash.replace(/^#/, '')) {
+        window.location.hash = target
+      }
+    })
+  })
+
   const renderActiveTab = () => {
     const tabId = getTabIdFromHash()
     syncWindowSelect(select, windowGroupForTab(root, tabId))
+    // when the hash names only the main tab, reset its sub-nav to the first pill
+    const hash = (window.location.hash || '').replace(/^#/, '')
+    if (!/^(user|project|storage|system)-/.test(hash)) {
+      const links = root.querySelectorAll(`#${tabId} .subnav a`)
+      links.forEach((a, i) => {
+        const active = i === 0
+        a.classList.toggle('active', active)
+      })
+    }
     void renderActive(getWindowValue(select), root, select)
   }
 
