@@ -94,8 +94,13 @@ export function StatChart({ stat, points, window }: StatChartProps) {
             tickFormatter={(v: unknown) =>
               typeof v === 'number' ? fmtNumber(stat.transform(v)) : String(v)
             }
-            width={72}
+            width={stat.ylabel ? 80 : 60}
             tick={{ fontSize: 12 }}
+            label={
+              stat.ylabel
+                ? { value: stat.ylabel, angle: -90, position: 'insideLeft', style: { fontSize: 12, fill: '#555' } }
+                : undefined
+            }
           />
           <Tooltip
             labelFormatter={(l: unknown) =>
@@ -116,8 +121,8 @@ export function StatChart({ stat, points, window }: StatChartProps) {
               dataKey={s.label}
               stroke={stat.colors[s.i % stat.colors.length]}
               strokeWidth={2}
-              dot={{ r: 2 }}
-              activeDot={{ r: 4 }}
+              dot={{ r: 4, strokeWidth: 0, fill: stat.colors[s.i % stat.colors.length] }}
+              activeDot={{ r: 7 }}
               connectNulls
             />
           ))}

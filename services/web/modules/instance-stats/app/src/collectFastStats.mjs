@@ -59,6 +59,9 @@ async function main() {
   const snap = await getSystemSnapshot()
 
   await upsert({ statKey: 'system_memory', bucket, values: [snap.memoryBytes] })
+  if (snap.memoryTotalBytes) {
+    await upsert({ statKey: 'memory_total', bucket, values: [snap.memoryTotalBytes] })
+  }
   await upsert({ statKey: 'cpu_load', bucket, values: [snap.cpuLoad] })
   await upsert({ statKey: 'uptime', bucket, values: [snap.uptimeSeconds] })
   await upsert({ statKey: 'disk_usage', bucket, values: snap.diskUsageBytes })

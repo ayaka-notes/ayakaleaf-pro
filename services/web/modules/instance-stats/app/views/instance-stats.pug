@@ -9,7 +9,12 @@ block content
 	style(type='text/css')
 		| #instance-stats-root .ol-tabs .nav-tabs-container { overflow-x: visible; }
 		| #instance-stats-root .ol-tabs .nav-tabs { min-width: 0; flex-wrap: wrap; }
-		| #instance-stats-root .stat-chart { height: 380px; margin-bottom: 1rem; }
+		| #instance-stats-root .stat-chart { height: 400px; }
+		| #instance-stats-root .subnav .nav-link { font-size: 0.9rem; }
+		| #instance-stats-root .subnav .nav-link.active { font-weight: 600; }
+		| #instance-stats-root .stat-title { font-size: 1.15rem; font-weight: 600; margin: 0.5rem 0 0.75rem; }
+		| #instance-stats-root .current-values .cv-card .cv-refresh { border: 1px solid #d0d0d0; border-radius: 4px; background: #fff; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; }
+		| #instance-stats-root .current-values .cv-card .cv-refresh:hover { background: #f0f0f0; }
 
 	#main-content.content.content-alt
 		.container
@@ -31,7 +36,7 @@ block content
 
 							hr
 
-							// Charts (organized into tabs, stacked full-width)
+							// Main tabs; each contains sub-tabs, one chart per sub-tab
 							ol-tabs.ol-tabs(data-ol-bookmarkable-tabset)
 								.nav-tabs-container
 									ul.nav.nav-tabs.align-left(role='tablist')
@@ -42,31 +47,128 @@ block content
 
 								.tab-content
 									.tab-pane.active(role='tabpanel' id='user')
-										#active-users.stat-chart
-										#user-count.stat-chart
+										.subnav
+											ul.nav.nav-pills(role='tablist')
+												li.nav-item
+													a.nav-link.active(href='#user-active-users' data-bs-toggle='pill' data-bs-target='#user-active-users') Active users
+												li.nav-item
+													a.nav-link(href='#user-user-count' data-bs-toggle='pill' data-bs-target='#user-user-count') Registered users
+												li.nav-item
+													a.nav-link(href='#user-invitations' data-bs-toggle='pill' data-bs-target='#user-invitations') Invitations
+										.tab-content.mt-3
+											.tab-pane.active(role='tabpanel' id='user-active-users')
+												h3.stat-title Active users
+												#active-users.stat-chart
+											.tab-pane(role='tabpanel' id='user-user-count')
+												h3.stat-title Registered users
+												#user-count.stat-chart
+											.tab-pane(role='tabpanel' id='user-invitations')
+												h3.stat-title Pending invitations
+												#invitations.stat-chart
 
 									.tab-pane(role='tabpanel' id='project')
-										#active-projects.stat-chart
-										#project-count.stat-chart
-										#file-count.stat-chart
-										#dormant-projects.stat-chart
-										#deleted-volume.stat-chart
+										.subnav
+											ul.nav.nav-pills(role='tablist')
+												li.nav-item
+													a.nav-link.active(href='#project-active-projects' data-bs-toggle='pill' data-bs-target='#project-active-projects') Active projects
+												li.nav-item
+													a.nav-link(href='#project-project-count' data-bs-toggle='pill' data-bs-target='#project-project-count') Projects
+												li.nav-item
+													a.nav-link(href='#project-file-count' data-bs-toggle='pill' data-bs-target='#project-file-count') Files
+												li.nav-item
+													a.nav-link(href='#project-dormant-projects' data-bs-toggle='pill' data-bs-target='#project-dormant-projects') Dormant
+												li.nav-item
+													a.nav-link(href='#project-deleted-volume' data-bs-toggle='pill' data-bs-target='#project-deleted-volume') Trashed &amp; deleted
+										.tab-content.mt-3
+											.tab-pane.active(role='tabpanel' id='project-active-projects')
+												h3.stat-title Active projects
+												#active-projects.stat-chart
+											.tab-pane(role='tabpanel' id='project-project-count')
+												h3.stat-title Projects
+												#project-count.stat-chart
+											.tab-pane(role='tabpanel' id='project-file-count')
+												h3.stat-title Files
+												#file-count.stat-chart
+											.tab-pane(role='tabpanel' id='project-dormant-projects')
+												h3.stat-title Dormant projects
+												#dormant-projects.stat-chart
+											.tab-pane(role='tabpanel' id='project-deleted-volume')
+												h3.stat-title Trashed &amp; deleted volume
+												#deleted-volume.stat-chart
 
 									.tab-pane(role='tabpanel' id='storage')
-										#mongodb-storage.stat-chart
-										#overleaf-storage.stat-chart
-										#redis-storage.stat-chart
-										#s3-storage.stat-chart
-										#top10-projects.stat-chart
-										#file-sizes.stat-chart
+										.subnav
+											ul.nav.nav-pills(role='tablist')
+												li.nav-item
+													a.nav-link.active(href='#storage-mongodb-storage' data-bs-toggle='pill' data-bs-target='#storage-mongodb-storage') MongoDB
+												li.nav-item
+													a.nav-link(href='#storage-overleaf-storage' data-bs-toggle='pill' data-bs-target='#storage-overleaf-storage') Overleaf dir
+												li.nav-item
+													a.nav-link(href='#storage-redis-storage' data-bs-toggle='pill' data-bs-target='#storage-redis-storage') Redis
+												li.nav-item
+													a.nav-link(href='#storage-s3-storage' data-bs-toggle='pill' data-bs-target='#storage-s3-storage') S3 buckets
+												li.nav-item
+													a.nav-link(href='#storage-top10-projects' data-bs-toggle='pill' data-bs-target='#storage-top10-projects') Top-10 projects
+												li.nav-item
+													a.nav-link(href='#storage-file-sizes' data-bs-toggle='pill' data-bs-target='#storage-file-sizes') Large files
+										.tab-content.mt-3
+											.tab-pane.active(role='tabpanel' id='storage-mongodb-storage')
+												h3.stat-title MongoDB storage
+												#mongodb-storage.stat-chart
+											.tab-pane(role='tabpanel' id='storage-overleaf-storage')
+												h3.stat-title Overleaf data directory
+												#overleaf-storage.stat-chart
+											.tab-pane(role='tabpanel' id='storage-redis-storage')
+												h3.stat-title Redis storage
+												#redis-storage.stat-chart
+											.tab-pane(role='tabpanel' id='storage-s3-storage')
+												h3.stat-title S3 buckets
+												#s3-storage.stat-chart
+											.tab-pane(role='tabpanel' id='storage-top10-projects')
+												h3.stat-title Top-10 projects
+												#top10-projects.stat-chart
+											.tab-pane(role='tabpanel' id='storage-file-sizes')
+												h3.stat-title Large files
+												#file-sizes.stat-chart
 
 									.tab-pane(role='tabpanel' id='system')
 										#current-values
 										hr
-										#system-memory.stat-chart
-										#cpu-load.stat-chart
-										#uptime.stat-chart
-										#disk-usage.stat-chart
-										#disk-io.stat-chart
-										#network-io.stat-chart
-										#network-if-top.stat-chart
+										.subnav
+											ul.nav.nav-pills(role='tablist')
+												li.nav-item
+													a.nav-link.active(href='#system-system-memory' data-bs-toggle='pill' data-bs-target='#system-system-memory') Memory
+												li.nav-item
+													a.nav-link(href='#system-cpu-load' data-bs-toggle='pill' data-bs-target='#system-cpu-load') CPU
+												li.nav-item
+													a.nav-link(href='#system-uptime' data-bs-toggle='pill' data-bs-target='#system-uptime') Uptime
+												li.nav-item
+													a.nav-link(href='#system-disk-usage' data-bs-toggle='pill' data-bs-target='#system-disk-usage') Disk usage
+												li.nav-item
+													a.nav-link(href='#system-disk-io' data-bs-toggle='pill' data-bs-target='#system-disk-io') Disk I/O
+												li.nav-item
+													a.nav-link(href='#system-network-io' data-bs-toggle='pill' data-bs-target='#system-network-io') Network
+												li.nav-item
+													a.nav-link(href='#system-network-if-top' data-bs-toggle='pill' data-bs-target='#system-network-if-top') Busiest interface
+										.tab-content.mt-3
+											.tab-pane.active(role='tabpanel' id='system-system-memory')
+												h3.stat-title Memory (used, cache excluded)
+												#system-memory.stat-chart
+											.tab-pane(role='tabpanel' id='system-cpu-load')
+												h3.stat-title CPU load (1 min)
+												#cpu-load.stat-chart
+											.tab-pane(role='tabpanel' id='system-uptime')
+												h3.stat-title Uptime
+												#uptime.stat-chart
+											.tab-pane(role='tabpanel' id='system-disk-usage')
+												h3.stat-title Disk usage
+												#disk-usage.stat-chart
+											.tab-pane(role='tabpanel' id='system-disk-io')
+												h3.stat-title Disk I/O
+												#disk-io.stat-chart
+											.tab-pane(role='tabpanel' id='system-network-io')
+												h3.stat-title Network
+												#network-io.stat-chart
+											.tab-pane(role='tabpanel' id='system-network-if-top')
+												h3.stat-title Busiest network interface
+												#network-if-top.stat-chart

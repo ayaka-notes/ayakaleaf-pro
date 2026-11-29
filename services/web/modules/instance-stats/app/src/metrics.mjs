@@ -118,8 +118,27 @@ export function registerInstanceStatsMetrics() {
     }
   )
   makeGauge(
-    { name: 'overleaf_instance_files_total', help: 'Total files (docs).' },
+    {
+      name: 'overleaf_instance_files_total',
+      help: 'Total files (docs).',
+    },
     async set => set(await countDocuments('docs'))
+  )
+  makeGauge(
+    {
+      name: 'overleaf_instance_invitations',
+      help: 'Pending invitations. kind: users (invitations + teamInvites) | projects (projectInvites).',
+      labels: ['kind'],
+    },
+    async set => {
+      const [inv, team, proj] = await Promise.all([
+        countDocuments('invitations'),
+        countDocuments('teamInvites'),
+        countDocuments('projectInvites'),
+      ])
+      set({ kind: 'users' }, (inv || 0) + (team || 0))
+      set({ kind: 'projects' }, proj || 0)
+    }
   )
 
   // --- live storage ----------------------------------------------------------
@@ -212,10 +231,23 @@ export function registerInstanceStatsMetrics() {
 
   // --- live host statistics (systeminformation) ------------------------------
   makeGauge(
-    { name: 'overleaf_instance_memory_used_bytes', help: 'Used host memory (bytes).' },
+    {
+      name: 'overleaf_instance_memory_used_bytes',
+      help: 'Used host memory, bytes (total - available; reclaimable cache excluded).',
+    },
     async set => {
       const mem = await si.mem()
-      set(mem.used)
+      set(Math.max(0, mem.total - mem.available))
+    }
+  )
+  makeGauge(
+    {
+      name: 'overleaf_instance_memory_total_bytes',
+      help: 'Total host memory, bytes (reference).',
+    },
+    async set => {
+      const mem = await si.mem()
+      set(mem.total)
     }
   )
   makeGauge(

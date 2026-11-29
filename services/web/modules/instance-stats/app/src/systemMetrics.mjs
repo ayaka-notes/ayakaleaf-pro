@@ -75,7 +75,8 @@ export async function getSystemSnapshot() {
   }
 
   return {
-    memoryBytes: mem.used,
+    memoryBytes: Math.max(0, mem.total - mem.available),
+    memoryTotalBytes: mem.total,
     cpuLoad: load.currentLoad,
     uptimeSeconds: time.uptime,
     diskUsageBytes: [

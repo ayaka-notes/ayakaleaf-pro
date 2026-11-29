@@ -18,7 +18,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'user',
     title: 'Active users (last 24 h)',
     transform: passThrough,
-    colors: ['#d98c8c', '#EDC9C9'],
+    colors: ['#2563eb', '#f59e0b'],
     labels: ['Standard', 'Guest'],
   },
   {
@@ -27,8 +27,17 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'user',
     title: 'Registered users',
     transform: passThrough,
-    colors: ['#d98c8c', '#EDC9C9'],
+    colors: ['#2563eb', '#f59e0b'],
     labels: ['Standard', 'Guest'],
+  },
+  {
+    id: 'invitations',
+    metric: 'invitations',
+    tabId: 'user',
+    title: 'Pending invitations',
+    transform: passThrough,
+    colors: ['#7c3aed', '#0d9488'],
+    labels: ['User invitations', 'Project invitations'],
   },
   {
     id: 'active-projects',
@@ -36,7 +45,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'project',
     title: 'Active projects (last 24 h)',
     transform: passThrough,
-    colors: ['#acbce2'],
+    colors: ['#16a34a'],
     labels: ['Active projects'],
   },
   {
@@ -45,7 +54,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'project',
     title: 'Projects',
     transform: passThrough,
-    colors: ['#acbce2'],
+    colors: ['#0891b2'],
     labels: ['Projects'],
   },
   {
@@ -54,7 +63,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'project',
     title: 'Files',
     transform: passThrough,
-    colors: ['#767676'],
+    colors: ['#9333ea'],
     labels: ['Files'],
   },
   {
@@ -63,7 +72,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'project',
     title: 'Dormant projects (180 days without update)',
     transform: passThrough,
-    colors: ['#EDC9C9'],
+    colors: ['#db2777'],
     labels: ['Dormant projects'],
   },
   {
@@ -72,7 +81,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'project',
     title: 'Trashed & deleted (reclaimable by cron cleanup)',
     transform: passThrough,
-    colors: ['#d98c8c', '#EDC9C9', '#f3dede'],
+    colors: ['#ea580c', '#dc2626', '#7c3aed'],
     labels: ['Trashed projects', 'Deleted projects', 'Deleted users'],
   },
   {
@@ -82,7 +91,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'MongoDB storage',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#767676'],
+    colors: ['#dc2626'],
     labels: ['MongoDB'],
   },
   {
@@ -92,7 +101,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'Overleaf data directory (/var/lib/overleaf)',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#767676'],
+    colors: ['#2563eb'],
     labels: ['/var/lib/overleaf'],
   },
   {
@@ -102,7 +111,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'Redis storage',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#767676', '#ADADAD'],
+    colors: ['#f59e0b', '#16a34a'],
     labels: ['Disk (AOF)', 'RAM'],
   },
   {
@@ -112,7 +121,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'S3 buckets (filestore backend)',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#767676', '#ADADAD'],
+    colors: ['#0891b2', '#9333ea'],
     labels: ['Filestore', 'History'],
     onlyWhenFileStats: true,
   },
@@ -123,7 +132,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'File storage of the 10 largest projects',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#4f5b8c'],
+    colors: ['#0d9488'],
     labels: ['Top 10 projects'],
     onlyWhenFileStats: true,
   },
@@ -133,7 +142,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'storage',
     title: 'Large files',
     transform: passThrough,
-    colors: ['#4f5b8c', '#acbce2'],
+    colors: ['#ea580c', '#dc2626'],
     labels: ['10–100 MB', '> 100 MB'],
     onlyWhenFileStats: true,
   },
@@ -145,7 +154,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'System memory (used)',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#767676'],
+    colors: ['#dc2626'],
     labels: ['Used memory'],
   },
   {
@@ -155,7 +164,7 @@ export const STAT_CONFIG: StatConfig[] = [
     tabId: 'system',
     title: 'CPU load (1 min average)',
     transform: passThrough,
-    colors: ['#4f5b8c'],
+    colors: ['#2563eb'],
     labels: ['Load 1m'],
   },
   {
@@ -166,7 +175,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'System uptime',
     ylabel: 'hours',
     transform: secondsToHours,
-    colors: ['#ADADAD'],
+    colors: ['#16a34a'],
     labels: ['Uptime'],
   },
   {
@@ -178,7 +187,7 @@ export const STAT_CONFIG: StatConfig[] = [
     ylabel: 'MB',
     barmode: 'group',
     transform: bytesToMB,
-    colors: ['#767676', '#4f5b8c', '#ADADAD'],
+    colors: ['#2563eb', '#dc2626', '#f59e0b'],
     labels: ['/', '/var/lib/overleaf', '/tmp'],
   },
   {
@@ -189,7 +198,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'Disk I/O (per 10 min)',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#4f5b8c', '#ADADAD'],
+    colors: ['#16a34a', '#ea580c'],
     labels: ['Read', 'Write'],
   },
   {
@@ -200,7 +209,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'Network traffic (all interfaces, per 10 min)',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#4f5b8c', '#ADADAD'],
+    colors: ['#2563eb', '#dc2626'],
     labels: ['In', 'Out'],
   },
   {
@@ -211,7 +220,7 @@ export const STAT_CONFIG: StatConfig[] = [
     title: 'Network traffic (busiest interface, per 10 min)',
     ylabel: 'MB',
     transform: bytesToMB,
-    colors: ['#4f5b8c', '#ADADAD'],
+    colors: ['#9333ea', '#f59e0b'],
     labels: ['In', 'Out'],
   },
 ]

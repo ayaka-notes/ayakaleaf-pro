@@ -35,11 +35,16 @@ function buildItems(data: CurrentData): Item[] {
   const v = data.values
   const items: Item[] = []
   if (v.system_memory) {
-    const mb = num(v.system_memory[0])
-    if (mb !== null) {
+    const used = num(v.system_memory[0])
+    const total = num(v.memory_total?.[0])
+    if (used !== null) {
       items.push({
-        label: 'Memory used',
-        value: bytesToGB(mb),
+        label: 'Memory used (cache excluded)',
+        value: bytesToGB(used),
+        sub:
+          total !== null
+            ? `of ${bytesToGB(total)} total`
+            : undefined,
       })
     }
   }
@@ -197,11 +202,32 @@ export function CurrentValues() {
           {items.map(item => (
             <div
               key={item.label}
-              className="card"
+              className="card cv-card"
               style={{ padding: '0.75rem', background: '#fafafa' }}
             >
-              <div style={{ color: '#767676', fontSize: '0.8rem' }}>
-                {item.label}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                }}
+              >
+                <span style={{ color: '#767676', fontSize: '0.8rem' }}>
+                  {item.label}
+                </span>
+                <button
+                  type="button"
+                  className="cv-refresh"
+                  title="Refresh now"
+                  onClick={() => {
+                    setBusy(true)
+                    void load()
+                  }}
+                  disabled={busy}
+                >
+                  ↻
+                </button>
               </div>
               <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>
                 {item.value}

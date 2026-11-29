@@ -18,6 +18,7 @@ export type StatKey =
   | 'user_count'
   | 'project_count'
   | 'file_count'
+  | 'invitations'
   | 'mongodb_storage'
   | 'overleaf_storage'
   | 'redis_storage'

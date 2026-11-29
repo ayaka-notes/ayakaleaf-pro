@@ -32,9 +32,24 @@ const DEFAULT_WINDOW: Record<WindowGroup, WindowKey> = {
 
 function getTabIdFromHash(): TabId {
   const hash = window.location.hash?.replace(/^#/, '') || ''
-  if (hash === 'user' || hash === 'project' || hash === 'storage' || hash === 'system')
-    return hash
+  const first = hash.split('-')[0]
+  if (first === 'user' || first === 'project' || first === 'storage' || first === 'system')
+    return first
   return 'user'
+}
+
+/** Id of the chart shown in the active main tab + sub-tab. */
+function activeStatId(): string | null {
+  const hash = (window.location.hash || '').replace(/^#/, '')
+  let statId = null
+  const m = hash.match(/^(user|project|storage|system)-(.+)$/)
+  if (m) {
+    statId = m[2]
+  } else if (hash) {
+    const pane = document.getElementById(hash)
+    statId = (pane?.querySelector('.tab-pane.active .stat-chart') as HTMLElement | null)?.id || null
+  }
+  return statId && STAT_CONFIG.some(s => s.id === statId) ? statId : null
 }
 
 function fileStatsEnabled(root: HTMLElement): boolean {
@@ -125,15 +140,15 @@ async function renderChartFor(stat: (typeof STAT_CONFIG)[number], window: Window
 
 let renderSeq = 0
 
-async function renderWindow(window: WindowKey, tabId: TabId) {
+async function renderActive(window: WindowKey, root: HTMLElement, select: HTMLSelectElement) {
   const mySeq = ++renderSeq
-  const jobs = visibleStats(document.getElementById('instance-stats-root')!).filter(
-    stat => stat.tabId === tabId
-  )
-    .map(async stat => {
-      await renderChartFor(stat, window)
-    })
-  await Promise.allSettled(jobs)
+  const tabId = getTabIdFromHash()
+  syncWindowSelect(select, windowGroupForTab(root, tabId))
+  const statId = activeStatId()
+  const stat = STAT_CONFIG.find(s => s.id === statId)
+  if (stat && !(stat.onlyWhenFileStats && !fileStatsEnabled(root))) {
+    await renderChartFor(stat, window)
+  }
   if (mySeq !== renderSeq) return
 }
 
@@ -150,11 +165,7 @@ function initInstanceStatsPage() {
   }
 
   const renderActiveTab = () => {
-    const tabId = getTabIdFromHash()
-    syncWindowSelect(select, windowGroupForTab(root, tabId))
-    setTimeout(() => {
-      void renderWindow(getWindowValue(select), tabId)
-    }, 0)
+    void renderActive(getWindowValue(select), root, select)
   }
 
   select.addEventListener('change', renderActiveTab)

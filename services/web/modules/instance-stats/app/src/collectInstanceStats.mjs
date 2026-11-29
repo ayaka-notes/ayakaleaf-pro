@@ -384,6 +384,18 @@ async function collectForDay({ day }) {
   await upsertStat({ statKey: 'project_count', day, values: [projectCount], generatedAt })
   await upsertStat({ statKey: 'file_count', day, values: [fileCount], generatedAt })
   await upsertStat({ statKey: 'dormant_projects', day, values: [dormantProjects], generatedAt })
+
+  // pending invitations (user + project)
+  const userInvites =
+    (await db.collection('invitations').countDocuments().catch(() => 0)) +
+    (await db.collection('teamInvites').countDocuments().catch(() => 0))
+  const projectInvites = await db
+    .collection('projectInvites')
+    .countDocuments()
+    .catch(() => 0)
+  await upsertStat(
+    { statKey: 'invitations', day, values: [userInvites, projectInvites], generatedAt },
+  )
   await upsertStat({ statKey: 'deleted_volume', day, values: [trashedProjects, deletedProjects, deletedUsers], generatedAt })
   await upsertStat({ statKey: 'mongodb_storage', day, values: [mongodbStorageBytes], generatedAt })
   await upsertStat({ statKey: 'overleaf_storage', day, values: [overleafStorageBytes], generatedAt })

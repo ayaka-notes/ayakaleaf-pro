@@ -7,6 +7,7 @@ const SEGMENTED_STAT_DEFS = {
   active_projects: { base: [30], noise: [12], min: [0] },
   active_users: { base: [120, 80], noise: [25, 20], min: [0, 0] }, // [standard, guest]
   user_count: { base: [900, 500], noise: [8, 6], min: [0, 0] }, // [standard, guest]
+  invitations: { base: [6, 4], noise: [3, 2], min: [0, 0] }, // [users, projects]
   project_count: { base: [1600], noise: [6], min: [0] },
   file_count: { base: [12000], noise: [80], min: [0] },
   dormant_projects: { base: [300], noise: [12], min: [0] },
@@ -22,6 +23,7 @@ const SEGMENTED_STAT_DEFS = {
 // 10-minute (System tab) metrics, per 10-minute bucket
 const FAST_STAT_DEFS = {
   system_memory: { base: [1.2e10], noise: [5e8], min: [0] }, // bytes
+  memory_total: { base: [1.6e10], noise: [0], min: [0] }, // bytes
   cpu_load: { base: [2.2], noise: [0.8], min: [0] },
   uptime: { base: [2.1e7], noise: [0.5e6], min: [0] }, // seconds
   disk_usage: { base: [3.2e10, 2.9e10, 6e8], noise: [1e8, 5e7, 1e7], min: [0, 0, 0] }, // bytes

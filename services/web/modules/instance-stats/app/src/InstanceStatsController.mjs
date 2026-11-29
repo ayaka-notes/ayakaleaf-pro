@@ -14,6 +14,7 @@ const STAT_KEYS = [
   'user_count',
   'project_count',
   'file_count',
+  'invitations',
   'mongodb_storage',
   'overleaf_storage',
   'redis_storage',
@@ -34,6 +35,7 @@ const STAT_KEYS = [
 /** System-tab metrics collected every 10 minutes. */
 const FAST_METRICS = [
   'system_memory',
+  'memory_total',
   'cpu_load',
   'uptime',
   'disk_usage',
@@ -63,6 +65,12 @@ const PROMQL = {
   user_count: { exprs: ['overleaf_instance_users_total'] },
   project_count: { exprs: ['overleaf_instance_projects_total'] },
   file_count: { exprs: ['overleaf_instance_files_total'] },
+  invitations: {
+    exprs: [
+      'overleaf_instance_invitations{kind="users"}',
+      'overleaf_instance_invitations{kind="projects"}',
+    ],
+  },
   mongodb_storage: {
     exprs: ['overleaf_instance_storage_bytes{component="mongodb"}'],
   },
@@ -94,6 +102,7 @@ const PROMQL = {
     ],
   },
   system_memory: { exprs: ['overleaf_instance_memory_used_bytes'] },
+  memory_total: { exprs: ['overleaf_instance_memory_total_bytes'] },
   cpu_load: { exprs: ['overleaf_instance_cpu_load1'] },
   uptime: { exprs: ['overleaf_instance_uptime_seconds'] },
   disk_usage: {
