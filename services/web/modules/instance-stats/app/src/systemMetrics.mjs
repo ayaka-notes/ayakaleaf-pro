@@ -50,26 +50,24 @@ export async function getSystemSnapshot() {
     si.fsSize(),
   ])
 
-  // I/O rates: sample twice to let si.* establish a baseline
+  // I/O rates: sample twice to let si.* establish a baseline (5.33 API:
+  // fsStats() is one object with rx_sec/wx_sec/tx_sec; networkStats() is an
+  // array with rx_sec/tx_sec per interface; rates are null on first call)
   await si.fsStats()
   await si.networkStats()
   await sleep(SAMPLE_INTERVAL_MS)
   const fs2 = await si.fsStats()
   const net2 = await si.networkStats()
 
-  const diskRead = fs2
-    .filter(f => f.fs && !f.fs.startsWith('loop') && !f.fs.startsWith('ram'))
-    .reduce((sum, f) => sum + (f.readBytes || 0), 0)
-  const diskWrite = fs2
-    .filter(f => f.fs && !f.fs.startsWith('loop') && !f.fs.startsWith('ram'))
-    .reduce((sum, f) => sum + (f.writeBytes || 0), 0)
+  const diskRead = fs2.rx_sec ?? 0
+  const diskWrite = fs2.wx_sec ?? 0
 
   const netIfRates = new Map()
   let rxTotal = 0
   let txTotal = 0
   for (const n of net2) {
-    const rx = n.rxBytes || 0
-    const tx = n.txBytes || 0
+    const rx = n.rx_sec ?? 0
+    const tx = n.tx_sec ?? 0
     if (n.iface === 'lo') continue
     netIfRates.set(n.iface, [rx, tx])
     rxTotal += rx

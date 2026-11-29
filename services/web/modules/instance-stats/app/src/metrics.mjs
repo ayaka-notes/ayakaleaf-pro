@@ -66,8 +66,12 @@ function makeGauge(def, collect) {
           if (def.labels) gauge.labels(labels).set(value)
           else gauge.set(value)
         }
-        await withTimeout(collect(set), SCRAPE_TIMEOUT_MS, def.name)
+        // TEMP-DEBUG
+        console.error('[IS-DEBUG] collect start', def.name)
+        const r = await withTimeout(collect(set), SCRAPE_TIMEOUT_MS, def.name)
+        console.error('[IS-DEBUG] collect done', def.name, String(r).slice(0, 40))
       } catch (err) {
+        console.error('[IS-DEBUG] collect ERROR', def.name, String(err).slice(0, 120))
         logger.warn({ err: String(err), metric: def.name }, 'Instance stats gauge collect failed')
       }
     },
@@ -244,12 +248,12 @@ export function registerInstanceStatsMetrics() {
       labels: ['direction'],
     },
     async set => {
+      // systeminformation 5.33: single object with per-second rates (null on the
+      // first call within a process)
       const fs = await si.fsStats()
-      const read = fs.reduce((s, f) => s + (f.readBytes || 0), 0)
-      const write = fs.reduce((s, f) => s + (f.writeBytes || 0), 0)
-      set({ direction: 'read' }, read)
-      set({ direction: 'write' }, write)
-      lastIoSample = { t: Date.now(), disk: [read, write] }
+      set({ direction: 'read' }, fs.rx_sec ?? 0)
+      set({ direction: 'write' }, fs.wx_sec ?? 0)
+      lastIoSample = { t: Date.now(), disk: [fs.rx_sec ?? 0, fs.wx_sec ?? 0] }
     }
   )
   makeGauge(
@@ -262,15 +266,15 @@ export function registerInstanceStatsMetrics() {
       const net = await si.networkStats()
       for (const n of net) {
         if (n.iface === 'lo') continue
-        set({ iface: n.iface, direction: 'in' }, n.rxBytes || 0)
-        set({ iface: n.iface, direction: 'out' }, n.txBytes || 0)
+        set({ iface: n.iface, direction: 'in' }, n.rx_sec ?? 0)
+        set({ iface: n.iface, direction: 'out' }, n.tx_sec ?? 0)
       }
       const top = net
         .filter(n => n.iface !== 'lo')
-        .sort((a, b) => (b.rxBytes || 0) - (a.rxBytes || 0))[0]
+        .sort((a, b) => (b.rx_sec ?? 0) - (a.rx_sec ?? 0))[0]
       if (top) {
-        set({ iface: 'busiest', direction: 'in' }, top.rxBytes || 0)
-        set({ iface: 'busiest', direction: 'out' }, top.txBytes || 0)
+        set({ iface: 'busiest', direction: 'in' }, top.rx_sec ?? 0)
+        set({ iface: 'busiest', direction: 'out' }, top.tx_sec ?? 0)
       }
       lastIoSample = { t: Date.now(), net }
     }
