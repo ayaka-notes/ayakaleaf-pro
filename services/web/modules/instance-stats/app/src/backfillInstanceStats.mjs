@@ -31,8 +31,12 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * Histogram over a date field using the day grid
  * [dayStarts[i], dayStarts[i+1]) -> bucket i.
  * Returns an array aligned with `dayStarts`.
+ *
+ * includePast: fold values older than the window into the first bucket
+ * (needed for cumulative metrics like createdAt; leave off for
+ * "active during day" histograms where old activity is not activity).
  */
-async function histogramByDay(collection, field, dayStarts) {
+async function histogramByDay(collection, field, dayStarts, includePast) {
   const boundaries = [...dayStarts, new Date(dayStarts[dayStarts.length - 1].getTime() + DAY_MS)]
   const rows = await collection
     .aggregate([
@@ -41,16 +45,26 @@ async function histogramByDay(collection, field, dayStarts) {
         $bucket: {
           groupBy: `$${field}`,
           boundaries,
-          default: '__future__',
+          default: '__other__',
           output: { n: { $sum: 1 } },
         },
       },
     ])
     .toArray()
-  const byBoundary = new Map(
-    rows.filter(r => r._id !== '__future__').map(r => [r._id.getTime(), r.n])
+  let other = 0
+  const byBoundary = new Map()
+  for (const r of rows) {
+    if (r._id === '__other__') {
+      other = r.n
+      continue
+    }
+    byBoundary.set(r._id.getTime(), r.n)
+  }
+  const daily = dayStarts.map(
+    (start, i) => byBoundary.get(boundaries[i + 1].getTime()) ?? 0
   )
-  return dayStarts.map((start, i) => byBoundary.get(boundaries[i + 1].getTime()) ?? 0)
+  if (includePast && other > 0) daily[0] += other
+  return daily
 }
 
 /** Prefix sums of per-day increments -> cumulative counts aligned with dayStarts. */
@@ -89,11 +103,15 @@ async function main() {
   logger.info({ days: n }, 'Backfilling instance statistics (counts)')
 
   // ---- users ---------------------------------------------------------------
-  const userCount = cumulative(await histogramByDay(users, 'createdAt', dayStarts))
+  const userCount = cumulative(
+    await histogramByDay(users, 'createdAt', dayStarts, true)
+  )
   const activeUsers = await histogramByDay(users, 'lastActive', dayStarts)
 
   // ---- projects ------------------------------------------------------------
-  const projectCount = cumulative(await histogramByDay(projects, 'lastUpdated', dayStarts))
+  const projectCount = cumulative(
+    await histogramByDay(projects, 'lastUpdated', dayStarts, true)
+  )
   const activeProjects = await histogramByDay(projects, 'lastUpdated', dayStarts)
 
   // ---- dormant projects per day (needs one count query per day) ------------
@@ -108,10 +126,10 @@ async function main() {
   // ---- deleted volume -------------------------------------------------------
   const trashedNow = await projects.countDocuments({ trashed: { $ne: [] } })
   const deletedProjects = cumulative(
-    await histogramByDay(db.collection('deletedProjects'), 'deletedAt', dayStarts)
+    await histogramByDay(db.collection('deletedProjects'), 'deletedAt', dayStarts, true)
   )
   const deletedUsers = cumulative(
-    await histogramByDay(db.collection('deletedUsers'), 'deletedAt', dayStarts)
+    await histogramByDay(db.collection('deletedUsers'), 'deletedAt', dayStarts, true)
   )
 
   // ---- write (never overwrite days that already have real data) -------------
@@ -152,7 +170,7 @@ async function main() {
     dayStarts.forEach((day, i) => push(statKey, day, valuesByDay[i]))
   }
 
-  logger.info({ ops: ops.length, existingBefore: existingCount }, 'Applying backfill')
+  logger.info({ ops: ops.length }, 'Applying backfill')
   if (ops.length > 0) {
     await InstanceStat.bulkWrite(ops, { ordered: false })
   }
