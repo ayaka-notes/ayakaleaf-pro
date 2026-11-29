@@ -95,11 +95,23 @@ function buildLayout(
     ]
   }
 
-  // A single data point collapses the date axis; give it a stable month-wide
-  // range around the point so the bar and ticks render sanely.
-  if (points.length === 1) {
-    const t = points[0].day
-    xaxis.range = [t - 31 * 24 * 3600 * 1000, t + 31 * 24 * 3600 * 1000]
+  // Few data points collapse the date axis; pad the range around the data
+  // using the selected window so the bars and ticks render sanely.
+  const RANGE_PAD: Record<string, number> = {
+    hour: 60 * 60 * 1000,
+    '6h': 6 * 60 * 60 * 1000,
+    day: 24 * 60 * 60 * 1000,
+    week: 7 * 24 * 60 * 60 * 1000,
+    month: 31 * 24 * 60 * 60 * 1000,
+    '6m': 180 * 24 * 60 * 60 * 1000,
+    year: 365 * 24 * 60 * 60 * 1000,
+    all: 365 * 24 * 60 * 60 * 1000,
+  }
+  if (points.length <= 3) {
+    const pad = RANGE_PAD[window] ?? 31 * 24 * 60 * 60 * 1000
+    const t0 = Math.min(...points.map(p => p.day))
+    const t1 = Math.max(...points.map(p => p.day))
+    xaxis.range = [t0 - pad / 2, t1 + pad / 2]
   }
 
   return {
