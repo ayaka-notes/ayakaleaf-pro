@@ -1312,6 +1312,9 @@ module.exports = {
     enabled: process.env.INSTANCE_STATS_ENABLED === 'true',
     retentionDays:
       parseInt(process.env.INSTANCE_STATS_RETENTION_DAYS, 10) || 365,
+    // Retention for the 10-minute system metrics
+    fastRetentionDays:
+      parseInt(process.env.INSTANCE_STATS_FAST_RETENTION_DAYS, 10) || 14,
     userSegmentation: {
       enabled:
         process.env.INSTANCE_STATS_USER_SEGMENTATION_ENABLED === 'true',

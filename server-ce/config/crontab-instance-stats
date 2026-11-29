@@ -1,2 +1,2 @@
 50 * * * * root bash /overleaf/cron/collect-instance-stats.sh >> /var/log/overleaf/cron-instance-stats.log 2>&1
-
+*/10 * * * * root bash /overleaf/cron/collect-fast-stats.sh >> /var/log/overleaf/cron-fast-stats.log 2>&1

@@ -1,6 +1,7 @@
 /**
  * One-off backfill of *count-based* instance statistics from the current
- * database state (timestamp histograms). Fill in the past days for:
+ * database state (timestamp histograms: signUpDate, lastActive, lastUpdated,
+ * deletedAt). Fill in the past days for:
  *
  *   user_count, active_users, project_count, active_projects,
  *   dormant_projects, deleted_volume

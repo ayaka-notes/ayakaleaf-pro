@@ -22,18 +22,29 @@ Each day (UTC midnight bucket) a cron job inside the web container records:
 | `s3_storage`          | `[filestore bytes, history bytes]` across the configured S3 buckets (only when the S3 filestore backend is on) |
 | `top10_projects`      | total file bytes of the 10 largest projects (filestore, S3 or fs) |
 | `file_sizes`          | `[files 10–100 MB, files > 100 MB]`                              |
-| `system_memory`       | used memory (bytes, `MemTotal - MemAvailable`)                  |
-| `cpu_load`            | 1-minute load average                                           |
-| `uptime`              | seconds since boot                                              |
-| `disk_usage`          | `[used /, used /var/lib/overleaf, used /tmp]` (bytes, `df -B1`) |
-| `disk_io`             | `[read bytes, write bytes]` per day (delta of /proc/diskstats)  |
-| `network_io`          | `[in bytes, out bytes]` per day (delta of /proc/net/dev)        |
-| `network_if_top`      | same for the busiest interface by received bytes                |
+| `system_memory`       | used memory (bytes, `MemTotal - MemAvailable`) — **10-minute buckets**        |
+| `cpu_load`            | 1-minute load average — **10-minute buckets**                                  |
+| `uptime`              | seconds since boot — **10-minute buckets**                                     |
+| `disk_usage`          | `[used /, used /var/lib/overleaf, used /tmp]` (bytes, `df -B1`) — **10-minute** |
+| `disk_io`             | `[read bytes, write bytes]` per 10 min (delta of /proc/diskstats)              |
+| `network_io`          | `[in bytes, out bytes]` per 10 min (delta of /proc/net/dev)                    |
+| `network_if_top`      | same per 10 min for the busiest interface by received bytes                    |
 
-Cumulative kernel counters (network, disk) are stored under private statKeys
-(`network_counters`, `netif_counters:<iface>`, `disk_counters`) and the
-day-over-day delta is published; the first published delta after a reboot or
-first run is 0.
+**Two granularities**: the daily collector writes `granularity: 'day'`
+(UTC-midnight buckets); the fast collector
+(`collectFastStats.mjs`, cron `*/10 * * * *`) writes the seven System-tab
+metrics into 10-minute buckets (`granularity: '10m'`). Fast buckets are
+pruned after `INSTANCE_STATS_FAST_RETENTION_DAYS` (default 14).
+
+The Storage-tab S3/file metrics additionally reconstruct their history from
+S3 object `LastModified` dates on every daily run (cumulative series), so
+"S3 buckets", "Top-10 projects" and "Large files" have real history even on
+day one. `file_count`/storage of the local data directory cannot be
+reconstructed.
+
+The API exposes `window=hour|6h|day|week|all` for the 10-minute metrics and
+`window=month|6m|year|all` for the daily ones (the page's window selector
+switches per tab).
 
 Values are stored in the `instanceStats` Mongo collection (unique per
 `statKey` + day, upserted on re-runs).
@@ -84,22 +95,27 @@ Notes:
 
 ## Cron
 
-`server-ce/config/crontab-instance-stats` runs at 50 min past every hour:
+`server-ce/config/crontab-instance-stats`:
 
 ```
 50 * * * * root bash /overleaf/cron/collect-instance-stats.sh >> /var/log/overleaf/cron-instance-stats.log 2>&1
+*/10 * * * * root bash /overleaf/cron/collect-fast-stats.sh >> /var/log/overleaf/cron-fast-stats.log 2>&1
 ```
 
-The script is idempotent: it upserts today's snapshot, so hourly re-runs just
-refresh the same day bucket.
+The daily job is idempotent (upserts today's bucket, refreshes S3 history
+for days without data). The fast job upserts the current 10-minute bucket
+and prunes old fast buckets.
 
 ## Manual helpers
 
 Run from `services/web` (inside the container: `docker exec -w /overleaf/services/web <web-container> node ...`):
 
 ```bash
-# collect today's snapshot now
+# collect today's daily snapshot (incl. S3 history reconstruction)
 node modules/instance-stats/app/src/collectInstanceStats.mjs
+
+# collect one 10-minute system bucket now (cron does this every 10 min)
+node modules/instance-stats/app/src/collectFastStats.mjs
 
 # fill historical count metrics from DB timestamps (see above)
 node modules/instance-stats/app/src/backfillInstanceStats.mjs

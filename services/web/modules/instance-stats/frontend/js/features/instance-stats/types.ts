@@ -1,4 +1,14 @@
-export type WindowKey = 'month' | '6m' | 'year' | 'all'
+export type WindowKey =
+  | 'month'
+  | '6m'
+  | 'year'
+  | 'all'
+  | 'hour'
+  | '6h'
+  | 'day'
+  | 'week'
+
+export type WindowGroup = 'daily' | 'fast'
 
 export type TabId = 'user' | 'project' | 'storage' | 'system'
 
@@ -46,6 +56,8 @@ export interface StatConfig {
   transform: (value: number) => number
   colors: string[]
   labels: string[]
+  /** 'daily' metrics (day buckets) or 'fast' (10-minute system metrics). */
+  windowGroup?: WindowGroup
   /** Only render when the deployment has a filestore configured. */
   onlyWhenFileStats?: boolean
 }

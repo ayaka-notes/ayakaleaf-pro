@@ -139,6 +139,7 @@ export const STAT_CONFIG: StatConfig[] = [
   },
   {
     id: 'system-memory',
+    windowGroup: 'fast',
     metric: 'system_memory',
     tabId: 'system',
     title: 'System memory (used)',
@@ -149,6 +150,7 @@ export const STAT_CONFIG: StatConfig[] = [
   },
   {
     id: 'cpu-load',
+    windowGroup: 'fast',
     metric: 'cpu_load',
     tabId: 'system',
     title: 'CPU load (1 min average)',
@@ -158,6 +160,7 @@ export const STAT_CONFIG: StatConfig[] = [
   },
   {
     id: 'uptime',
+    windowGroup: 'fast',
     metric: 'uptime',
     tabId: 'system',
     title: 'System uptime',
@@ -168,6 +171,7 @@ export const STAT_CONFIG: StatConfig[] = [
   },
   {
     id: 'disk-usage',
+    windowGroup: 'fast',
     metric: 'disk_usage',
     tabId: 'system',
     title: 'Disk usage',
@@ -179,6 +183,7 @@ export const STAT_CONFIG: StatConfig[] = [
   },
   {
     id: 'disk-io',
+    windowGroup: 'fast',
     metric: 'disk_io',
     tabId: 'system',
     title: 'Disk I/O per day',
@@ -189,6 +194,7 @@ export const STAT_CONFIG: StatConfig[] = [
   },
   {
     id: 'network-io',
+    windowGroup: 'fast',
     metric: 'network_io',
     tabId: 'system',
     title: 'Network traffic per day (all interfaces)',
@@ -199,6 +205,7 @@ export const STAT_CONFIG: StatConfig[] = [
   },
   {
     id: 'network-if-top',
+    windowGroup: 'fast',
     metric: 'network_if_top',
     tabId: 'system',
     title: 'Network traffic per day (busiest interface)',

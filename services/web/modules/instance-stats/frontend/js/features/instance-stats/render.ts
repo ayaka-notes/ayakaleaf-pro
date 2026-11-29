@@ -1,4 +1,4 @@
-import type { SeriesPoint, StatConfig } from './types'
+import type { SeriesPoint, StatConfig, WindowKey } from './types'
 
 declare global {
   interface Window {
@@ -54,35 +54,59 @@ function buildTraces(stat: StatConfig, points: SeriesPoint[]) {
   })
 }
 
-function buildLayout(stat: StatConfig, points: SeriesPoint[]) {
+function buildLayout(
+  stat: StatConfig,
+  points: SeriesPoint[],
+  windowKey: WindowKey
+) {
   const count = getSeriesCount(stat, points)
   const indexes = seriesIndexes(count)
   const totals = points.map(point =>
     indexes.reduce((sum, index) => sum + (point.values[index] ?? 0), 0)
   )
-  const ymax =
+  let ymax =
     totals.length > 0
       ? Math.max(...totals.map(t => stat.transform(t)))
       : 0
+  if (ymax <= 0) ymax = 1 // avoid plotly's weird auto-range on all-zero data
+
+  const isFast =
+    windowKey === 'hour' ||
+    windowKey === '6h' ||
+    windowKey === 'day' ||
+    windowKey === 'week'
+  const xaxis: Record<string, unknown> = {
+    title: isFast ? 'Time' : 'Date',
+    type: 'date',
+    tickmode: 'auto',
+    nticks: 8,
+    ticklabelmode: 'period',
+    hoverformat: isFast ? '%d %b %H:%M' : '%d %b %Y',
+    automargin: true,
+  }
+  if (isFast) {
+    xaxis.tickformat = windowKey === 'hour' || windowKey === '6h' ? '%H:%M' : '%d %b'
+  } else {
+    xaxis.tickformatstops = [
+      { dtickrange: [null, 24 * 60 * 60 * 1000], value: '%d %b' },
+      { dtickrange: [24 * 60 * 60 * 1000, 'M1'], value: '%d %b' },
+      { dtickrange: ['M1', 'M12'], value: '%b %Y' },
+      { dtickrange: ['M12', null], value: '%Y' },
+    ]
+  }
+
+  // A single data point collapses the date axis; give it a stable month-wide
+  // range around the point so the bar and ticks render sanely.
+  if (points.length === 1) {
+    const t = points[0].day
+    xaxis.range = [t - 31 * 24 * 3600 * 1000, t + 31 * 24 * 3600 * 1000]
+  }
+
   return {
     title: { text: stat.title },
     font: { family: 'Raleway, sans-serif' },
     bargap: 0.1,
-    xaxis: {
-      title: 'Time',
-      type: 'date',
-      tickmode: 'auto',
-      nticks: 8,
-      ticklabelmode: 'period',
-      hoverformat: '%d %b %Y',
-      automargin: true,
-      tickformatstops: [
-        { dtickrange: [null, 24 * 60 * 60 * 1000], value: '%d %b' },
-        { dtickrange: [24 * 60 * 60 * 1000, 'M1'], value: '%d %b' },
-        { dtickrange: ['M1', 'M12'], value: '%b %Y' },
-        { dtickrange: ['M12', null], value: '%Y' },
-      ],
-    },
+    xaxis,
     yaxis: {
       title: { text: stat.ylabel || '' },
       range: [0, ymax],
@@ -91,12 +115,16 @@ function buildLayout(stat: StatConfig, points: SeriesPoint[]) {
   }
 }
 
-export async function renderChart(stat: StatConfig, points: SeriesPoint[]) {
+export async function renderChart(
+  stat: StatConfig,
+  points: SeriesPoint[],
+  windowKey: WindowKey = 'month'
+) {
   if (!window.Plotly) {
     throw new Error('Plotly is not available on window')
   }
   const traces = buildTraces(stat, points)
-  const layout = buildLayout(stat, points)
+  const layout = buildLayout(stat, points, windowKey)
   const initialTraces = traces.map(trace => ({
     ...trace,
     y: (trace.y as number[]).map(() => 0),

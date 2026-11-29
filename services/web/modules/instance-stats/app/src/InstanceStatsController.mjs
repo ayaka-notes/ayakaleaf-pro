@@ -30,21 +30,26 @@ const STAT_KEYS = [
   'network_if_top',
 ]
 
-const WINDOWS = {
-  month: 30,
-  '6m': 180,
-  year: 365,
-}
+/** System-tab metrics collected every 10 minutes. */
+const FAST_METRICS = [
+  'system_memory',
+  'cpu_load',
+  'uptime',
+  'disk_usage',
+  'disk_io',
+  'network_io',
+  'network_if_top',
+]
+
+/** Daily-metric windows -> lookback days. */
+const DAILY_WINDOWS = { month: 30, '6m': 180, year: 365 }
+/** Fast-metric windows -> lookback hours. */
+const FAST_WINDOWS = { hour: 1, '6h': 6, day: 24, week: 168 }
 
 function toUtcMidnight(date) {
   return new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
   )
-}
-
-function validateWindow(window) {
-  if (window === 'all') return true
-  return Object.hasOwn(WINDOWS, window)
 }
 
 function fileStatsAvailable() {
@@ -75,20 +80,43 @@ async function series(req, res, next) {
       return res.status(400).json({ message: 'Invalid metric' })
     }
 
-    if (typeof window !== 'string' || !validateWindow(window)) {
-      return res.status(400).json({ message: 'Invalid window' })
+    const fast = FAST_METRICS.includes(metric)
+    let cutoffDate
+    let granularity
+
+    if (fast) {
+      const fastRetentionDays =
+        Settings.instanceStats?.fastRetentionDays || 14
+      const cutoffHours =
+        window === 'all'
+          ? fastRetentionDays * 24
+          : Object.hasOwn(FAST_WINDOWS, window)
+            ? FAST_WINDOWS[window]
+            : null
+      if (cutoffHours === null) {
+        return res.status(400).json({ message: 'Invalid window' })
+      }
+      granularity = '10m'
+      cutoffDate = new Date(Date.now() - cutoffHours * 60 * 60 * 1000)
+    } else {
+      const retentionDays = Settings.instanceStats?.retentionDays || 365
+      const cutoffDays =
+        window === 'all'
+          ? retentionDays
+          : Object.hasOwn(DAILY_WINDOWS, window)
+            ? DAILY_WINDOWS[window]
+            : null
+      if (cutoffDays === null) {
+        return res.status(400).json({ message: 'Invalid window' })
+      }
+      granularity = 'day'
+      cutoffDate = toUtcMidnight(
+        new Date(Date.now() - cutoffDays * 24 * 60 * 60 * 1000)
+      )
     }
 
-    const retentionDays = Settings.instanceStats?.retentionDays || 365
-    const now = new Date()
-    const cutoffDays = window === 'all' ? retentionDays : WINDOWS[window]
-
-    const cutoffDate = toUtcMidnight(
-      new Date(now.getTime() - cutoffDays * 24 * 60 * 60 * 1000)
-    )
-
     const docs = await InstanceStat.find(
-      { statKey: metric, day: { $gte: cutoffDate } },
+      { statKey: metric, granularity, day: { $gte: cutoffDate } },
       { _id: 0, day: 1, values: 1 }
     )
       .sort({ day: 1 })
@@ -97,6 +125,7 @@ async function series(req, res, next) {
     return res.status(200).json({
       metric,
       window,
+      granularity,
       points: docs.map(d => ({
         day: d.day.getTime(),
         values: d.values,
@@ -112,4 +141,3 @@ export default {
   page,
   series,
 }
-
