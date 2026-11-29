@@ -49,9 +49,9 @@ function validateWindow(window) {
 
 function fileStatsAvailable() {
   const filestore = Settings.filestore
+  if (process.env.OVERLEAF_FILESTORE_USER_FILES_BUCKET_NAME) return true
   if (!filestore?.stores) return false
-  const fileStores = Object.values(filestore.stores).filter(Boolean)
-  return fileStores.length > 0
+  return Object.values(filestore.stores).some(Boolean)
 }
 
 async function page(req, res, next) {

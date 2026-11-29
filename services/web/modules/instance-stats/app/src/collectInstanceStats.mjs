@@ -188,19 +188,33 @@ function cumulativeDiskIoBytes() {
 // ---------------------------------------------------------------------------
 
 /**
+ * File-store buckets (user/template files; history blobs excluded).
+ * Includes the user-files bucket env even when the settings map omits it.
+ * Returns null when nothing is configured.
+ */
+function fileStoreBuckets() {
+  const filestore = Settings.filestore
+  if (!filestore?.stores) return null
+  const buckets = []
+  for (const [key, bucket] of Object.entries(filestore.stores)) {
+    if (bucket && key !== 'project_blobs' && key !== 'global_blobs') {
+      buckets.push(bucket)
+    }
+  }
+  const userFiles = process.env.OVERLEAF_FILESTORE_USER_FILES_BUCKET_NAME
+  if (userFiles && !buckets.includes(userFiles)) buckets.push(userFiles)
+  return buckets.length > 0 ? buckets : null
+}
+
+/**
  * Per-project totals + large-file counts over the *file* stores
  * (everything that is not project/history blobs).
  * Returns null when no file stores are configured or on failure.
  */
 async function collectFilestoreFileStats() {
   const filestore = Settings.filestore
-  if (!filestore?.stores) return null
-  const fileBuckets = Object.entries(filestore.stores)
-    .filter(([key, bucket]) =>
-      Boolean(bucket) && key !== 'project_blobs' && key !== 'global_blobs'
-    )
-    .map(([, bucket]) => bucket)
-  if (fileBuckets.length === 0) return null
+  const fileBuckets = fileStoreBuckets()
+  if (!fileBuckets) return null
 
   const perProject = new Map() // projectId -> bytes
   let midCount = 0 // 10 MB < size <= 100 MB
@@ -220,16 +234,16 @@ async function collectFilestoreFileStats() {
       const { S3Client, ListObjectsV2Command } = await import(
         '@aws-sdk/client-s3'
       )
+      const client = new S3Client({
+        region: filestore.s3.region || 'us-east-1',
+        endpoint: filestore.s3.endpoint,
+        forcePathStyle: Boolean(filestore.s3.pathStyle),
+        credentials: {
+          accessKeyId: filestore.s3.key,
+          secretAccessKey: filestore.s3.secret,
+        },
+      })
       for (const bucket of fileBuckets) {
-        const client = new S3Client({
-          region: filestore.s3.region || 'us-east-1',
-          endpoint: filestore.s3.endpoint,
-          forcePathStyle: Boolean(filestore.s3.pathStyle),
-          credentials: {
-            accessKeyId: filestore.s3.key,
-            secretAccessKey: filestore.s3.secret,
-          },
-        })
         let token
         for (;;) {
           const res = await client.send(
@@ -399,38 +413,48 @@ async function collectForDay({ day }) {
   // ---- Storage tab: filestore file stats (S3 or fs) ------------------------
 
   const fileStats = await collectFilestoreFileStats()
-  if (fileStats) {
-    await upsertStat({
-      statKey: 'top10_projects',
-      day,
-      values: [fileStats.top10Bytes],
-      generatedAt,
-    })
-    await upsertStat({
-      statKey: 'file_sizes',
-      day,
-      values: [fileStats.midCount, fileStats.largeCount],
-      generatedAt,
-    })
-    if (Settings.filestore?.backend === 's3') {
-      const s3Stores = Object.entries(Settings.filestore.stores ?? {})
+  const filestore = Settings.filestore
+  if (fileStats || (filestore?.backend === 's3' && filestore?.s3)) {
+    if (fileStats) {
+      await upsertStat({
+        statKey: 'top10_projects',
+        day,
+        values: [fileStats.top10Bytes],
+        generatedAt,
+      })
+      await upsertStat({
+        statKey: 'file_sizes',
+        day,
+        values: [fileStats.midCount, fileStats.largeCount],
+        generatedAt,
+      })
+    }
+    if (filestore?.backend === 's3' && filestore?.s3) {
       let filesBytes = 0
       let historyBytes = 0
       try {
         const { S3Client, ListObjectsV2Command } = await import(
           '@aws-sdk/client-s3'
         )
-        for (const [storeKey, bucket] of s3Stores) {
+        const client = new S3Client({
+          region: filestore.s3.region || 'us-east-1',
+          endpoint: filestore.s3.endpoint,
+          forcePathStyle: Boolean(filestore.s3.pathStyle),
+          credentials: {
+            accessKeyId: filestore.s3.key,
+            secretAccessKey: filestore.s3.secret,
+          },
+        })
+        const allBuckets = new Set(
+          Object.values(filestore.stores ?? {}).filter(Boolean)
+        )
+        const userFiles =
+          process.env.OVERLEAF_FILESTORE_USER_FILES_BUCKET_NAME
+        if (userFiles) allBuckets.add(userFiles)
+        for (const [storeKey, bucket] of Object.entries(
+          filestore.stores ?? {}
+        )) {
           if (!bucket) continue
-          const client = new S3Client({
-            region: Settings.filestore.s3.region || 'us-east-1',
-            endpoint: Settings.filestore.s3.endpoint,
-            forcePathStyle: Boolean(Settings.filestore.s3.pathStyle),
-            credentials: {
-              accessKeyId: Settings.filestore.s3.key,
-              secretAccessKey: Settings.filestore.s3.secret,
-            },
-          })
           let total = 0
           let token
           for (;;) {
@@ -449,6 +473,22 @@ async function collectForDay({ day }) {
           } else {
             filesBytes += total
           }
+        }
+        if (userFiles && !Object.values(filestore.stores ?? {}).includes(userFiles)) {
+          let total = 0
+          let token
+          for (;;) {
+            const res = await client.send(
+              new ListObjectsV2Command({
+                Bucket: userFiles,
+                ContinuationToken: token,
+              })
+            )
+            for (const obj of res.Contents ?? []) total += obj.Size ?? 0
+            if (!res.IsTruncated || !res.NextContinuationToken) break
+            token = res.NextContinuationToken
+          }
+          filesBytes += total
         }
       } catch (err) {
         logger.error({ err }, 'Failed to measure S3 bucket sizes')
