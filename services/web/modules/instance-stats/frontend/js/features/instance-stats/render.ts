@@ -108,7 +108,7 @@ function buildLayout(
     all: 365 * 24 * 60 * 60 * 1000,
   }
   if (points.length <= 3) {
-    const pad = RANGE_PAD[window] ?? 31 * 24 * 60 * 60 * 1000
+    const pad = RANGE_PAD[windowKey] ?? 31 * 24 * 60 * 60 * 1000
     const t0 = Math.min(...points.map(p => p.day))
     const t1 = Math.max(...points.map(p => p.day))
     xaxis.range = [t0 - pad / 2, t1 + pad / 2]
