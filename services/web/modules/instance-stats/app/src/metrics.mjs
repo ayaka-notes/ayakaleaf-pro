@@ -62,9 +62,17 @@ function makeGauge(def, collect) {
       const gauge = this
       try {
         const set = (labels, value) => {
-          if (value === null || value === undefined || Number.isNaN(value)) return
-          if (def.labels) gauge.labels(labels).set(value)
-          else gauge.set(value)
+          if (value === null || value === undefined || Number.isNaN(value)) {
+            console.error('[IS-DEBUG] set SKIPPED', def.name, value)
+            return
+          }
+          try {
+            if (def.labels) gauge.labels(labels).set(value)
+            else gauge.set(value)
+            console.error('[IS-DEBUG] set OK', def.name, value)
+          } catch (e2) {
+            console.error('[IS-DEBUG] set THREW', def.name, String(e2).slice(0, 100))
+          }
         }
         // TEMP-DEBUG
         console.error('[IS-DEBUG] collect start', def.name)
