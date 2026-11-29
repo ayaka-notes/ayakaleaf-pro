@@ -57,7 +57,8 @@ function makeGauge(def, collect) {
     help: def.help,
     labelNames: def.labels || [],
     registers: [Metrics.register],
-    collect: async () => {
+    // NOTE: must be a plain function so prom-client binds `this` to the metric
+    collect: async function () {
       const gauge = this
       try {
         const set = (labels, value) => {

@@ -22,13 +22,13 @@ Each day (UTC midnight bucket) a cron job inside the web container records:
 | `s3_storage`          | `[filestore bytes, history bytes]` across the configured S3 buckets (only when the S3 filestore backend is on) |
 | `top10_projects`      | total file bytes of the 10 largest projects (filestore, S3 or fs) |
 | `file_sizes`          | `[files 10–100 MB, files > 100 MB]`                              |
-| `system_memory`       | used memory (bytes, `MemTotal - MemAvailable`) — **10-minute buckets**        |
-| `cpu_load`            | 1-minute load average — **10-minute buckets**                                  |
-| `uptime`              | seconds since boot — **10-minute buckets**                                     |
-| `disk_usage`          | `[used /, used /var/lib/overleaf, used /tmp]` (bytes, `df -B1`) — **10-minute** |
-| `disk_io`             | `[read bytes, write bytes]` per 10 min (delta of /proc/diskstats)              |
-| `network_io`          | `[in bytes, out bytes]` per 10 min (delta of /proc/net/dev)                    |
-| `network_if_top`      | same per 10 min for the busiest interface by received bytes                    |
+| `system_memory`       | used memory (bytes) via `systeminformation` — **10-minute buckets**          |
+| `cpu_load`            | 1-minute load average — **10-minute buckets**                                 |
+| `uptime`              | seconds since boot — **10-minute buckets**                                    |
+| `disk_usage`          | `[used /, used /var/lib/overleaf, used /tmp]` (bytes, `si.fsUsage()`) — **10-minute** |
+| `disk_io`             | `[read bytes, write bytes]` per 10 min (double-sampled `si.fsStats()` rate × 600 s) |
+| `network_io`          | `[in bytes, out bytes]` per 10 min (double-sampled `si.networkStats()` rate × 600 s) |
+| `network_if_top`      | same per 10 min for the busiest interface by received bytes                   |
 
 **Two granularities**: the daily collector writes `granularity: 'day'`
 (UTC-midnight buckets); the fast collector
@@ -47,7 +47,41 @@ The API exposes `window=hour|6h|day|week|all` for the 10-minute metrics and
 switches per tab).
 
 Values are stored in the `instanceStats` Mongo collection (unique per
-`statKey` + day, upserted on re-runs).
+`statKey` + `granularity` + day, upserted on re-runs).
+
+## Prometheus (standardized data acquisition)
+
+The module is Prometheus-native in both directions:
+
+**1. The overleaf container exposes all instance stats itself** (turnkey —
+no exporter/sensor sidecars needed). The web process registers prom-client
+gauges on the app's existing `/metrics` endpoint (already served by
+`@overleaf/metrics`): `overleaf_instance_users_total/_active`,
+`_projects_total/_active`, `_files_total`, `_storage_bytes{component}`
+(mongodb, redis_ram, redis_disk, overleaf_dir, filestore),
+`_top10_projects_bytes`, `_file_size_counts{bucket}`,
+`_dormant_projects`, `_deleted_volume{kind}`, and live host metrics from
+`systeminformation` (`_memory_used_bytes`, `_cpu_load1`,
+`_uptime_seconds`, `_disk_used_bytes{mount}`,
+`_disk_io_bytes_per_second{direction}`, `_network_bytes_per_second{iface,direction}`
+with `iface="busiest"`). Live gauges are computed on scrape; I/O rates are
+in-process deltas between scrapes. Any standard Prometheus only needs:
+
+```yaml
+- job_name: overleaf
+  static_configs:
+    - targets: ['overleaf:3000']   # container name on the shared docker network
+```
+
+**2. The charts can read from Prometheus.** Set `INSTANCE_STATS_PROMETHEUS_URL`
+(e.g. `http://prometheus:9090`, reachable from the overleaf container).
+The API then maps each UI stat to the matching `overleaf_instance_*`
+series (`query_range`/`query`) and falls back to the local `instanceStats`
+collection automatically when Prometheus is unavailable. The "current
+values" panel uses instant queries.
+
+Retention/history then come from the Prometheus TSDB instead of the local
+collection.
 
 Not covered: compile counts (this build does not persist compile timestamps
 in Mongo) — noted as a known gap.
