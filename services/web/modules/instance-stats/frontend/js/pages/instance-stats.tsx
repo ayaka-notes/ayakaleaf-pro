@@ -1,5 +1,6 @@
 import React from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { Tab } from 'bootstrap'
 import { fetchSeries } from '../features/instance-stats/api'
 import { STAT_CONFIG } from '../features/instance-stats/config'
 import StatChart from '../features/instance-stats/chart'
@@ -179,14 +180,29 @@ function initInstanceStatsPage() {
   const renderActiveTab = () => {
     const tabId = getTabIdFromHash()
     syncWindowSelect(select, windowGroupForTab(root, tabId))
-    // when the hash names only the main tab, reset its sub-nav to the first pill
+    // Keep the pill links AND the panes in sync with the hash, via
+    // Bootstrap's Tab API (a plain class toggle desyncs them and leaves two
+    // panes visible).
     const hash = (window.location.hash || '').replace(/^#/, '')
-    if (!/^(user|project|storage|system)-/.test(hash)) {
-      const links = root.querySelectorAll(`#${tabId} .subnav a`)
-      links.forEach((a, i) => {
-        const active = i === 0
-        a.classList.toggle('active', active)
-      })
+    const subMatch = hash.match(/^(user|project|storage|system)-(.+)$/)
+    if (subMatch) {
+      const mainLink = root.querySelector(
+        `[data-ol-bookmarkable-tab][href="#${subMatch[1]}"]`
+      ) as HTMLElement | null
+      if (mainLink && !mainLink.classList.contains('active')) {
+        new Tab(mainLink).show()
+      }
+      const subLink = root.querySelector(
+        `#${subMatch[1]} a[href="#${hash}"]`
+      ) as HTMLElement | null
+      if (subLink && !subLink.classList.contains('active')) {
+        new Tab(subLink).show()
+      }
+    } else if (hash) {
+      const first = root.querySelector(`#${hash} .subnav a`) as HTMLElement | null
+      if (first && !first.classList.contains('active')) {
+        new Tab(first).show()
+      }
     }
     void renderActive(getWindowValue(select), root, select)
   }
