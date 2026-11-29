@@ -27,6 +27,15 @@ function fmtXTick(t: number, fast: boolean): string {
     : d.toLocaleDateString([], { day: 'numeric', month: 'short' })
 }
 
+function fmtNumber(value: number): string {
+  if (value === 0) return '0'
+  const abs = Math.abs(value)
+  if (abs >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 0 })
+  if (abs >= 10) return value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+  if (abs >= 1) return value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return value.toLocaleString(undefined, { maximumFractionDigits: 3 })
+}
+
 function fmtXFull(t: number, fast: boolean): string {
   const d = new Date(t)
   return fast
@@ -77,8 +86,8 @@ export function StatChart({ stat, points, window }: StatChartProps) {
             allowDuplicatedCategory={false}
           />
           <YAxis
-            tickFormatter={(v: number) =>
-              typeof v === 'number' ? String(stat.transform(v)) : String(v)
+            tickFormatter={(v: unknown) =>
+              typeof v === 'number' ? fmtNumber(stat.transform(v)) : String(v)
             }
             width={72}
             tick={{ fontSize: 12 }}
@@ -88,7 +97,7 @@ export function StatChart({ stat, points, window }: StatChartProps) {
               fmtXFull(Number(l), fast)
             }
             formatter={(value: unknown, name: unknown) => [
-              stat.transform(Number(value)),
+              fmtNumber(stat.transform(Number(value))),
               String(name),
             ]}
           />

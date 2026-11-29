@@ -8,6 +8,8 @@ if (Settings.instanceStats?.enabled) {
   const { default: InstanceStatsRouter } = await import(
     './app/src/InstanceStatsRouter.mjs'
   )
+  const { registerInstanceStatsMetrics } = await import('./app/src/metrics.mjs')
+  registerInstanceStatsMetrics()
   InstanceStatsModule = {
     router: InstanceStatsRouter,
   }

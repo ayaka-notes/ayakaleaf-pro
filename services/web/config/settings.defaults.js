@@ -1315,6 +1315,10 @@ module.exports = {
     // Retention for the 10-minute system metrics
     fastRetentionDays:
       parseInt(process.env.INSTANCE_STATS_FAST_RETENTION_DAYS, 10) || 14,
+    // Optional Prometheus data source for the charts (base URL, e.g.
+    // http://prometheus:9090). When set and reachable, series/current are
+    // served from Prometheus; otherwise the module's own collection is used.
+    prometheusUrl: process.env.INSTANCE_STATS_PROMETHEUS_URL || '',
     userSegmentation: {
       enabled:
         process.env.INSTANCE_STATS_USER_SEGMENTATION_ENABLED === 'true',

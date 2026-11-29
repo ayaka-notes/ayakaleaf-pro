@@ -4,6 +4,7 @@ import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 
 import { InstanceStat } from './models/InstanceStat.mjs'
+import { promQuery, promQueryRange } from './prometheus.mjs'
 
 const __dirname = Path.dirname(fileURLToPath(import.meta.url))
 
@@ -41,6 +42,82 @@ const FAST_METRICS = [
   'network_if_top',
 ]
 
+/**
+ * Prometheus data source: one promql expression per series slot (order must
+ * match the UI labels in config.ts). `scale` converts prometheus units into
+ * the units the UI expects (disk/network I/O are rates per second in
+ * Prometheus, "per 10 minutes" in the UI).
+ */
+const PERIOD_10MIN = 600
+const PROMQL = {
+  active_projects: { exprs: ['overleaf_instance_projects_active'] },
+  active_users: { exprs: ['overleaf_instance_users_active'] },
+  user_count: { exprs: ['overleaf_instance_users_total'] },
+  project_count: { exprs: ['overleaf_instance_projects_total'] },
+  file_count: { exprs: ['overleaf_instance_files_total'] },
+  mongodb_storage: {
+    exprs: ['overleaf_instance_storage_bytes{component="mongodb"}'],
+  },
+  overleaf_storage: {
+    exprs: ['overleaf_instance_storage_bytes{component="overleaf_dir"}'],
+  },
+  redis_storage: {
+    exprs: [
+      'overleaf_instance_storage_bytes{component="redis_disk"}',
+      'overleaf_instance_storage_bytes{component="redis_ram"}',
+    ],
+  },
+  s3_storage: {
+    exprs: ['overleaf_instance_storage_bytes{component="filestore"}'],
+  },
+  top10_projects: { exprs: ['overleaf_instance_top10_projects_bytes'] },
+  file_sizes: {
+    exprs: [
+      'overleaf_instance_file_size_counts{bucket="mid"}',
+      'overleaf_instance_file_size_counts{bucket="large"}',
+    ],
+  },
+  dormant_projects: { exprs: ['overleaf_instance_dormant_projects'] },
+  deleted_volume: {
+    exprs: [
+      'overleaf_instance_deleted_volume{kind="projects_trashed"}',
+      'overleaf_instance_deleted_volume{kind="projects_deleted"}',
+      'overleaf_instance_deleted_volume{kind="users_deleted"}',
+    ],
+  },
+  system_memory: { exprs: ['overleaf_instance_memory_used_bytes'] },
+  cpu_load: { exprs: ['overleaf_instance_cpu_load1'] },
+  uptime: { exprs: ['overleaf_instance_uptime_seconds'] },
+  disk_usage: {
+    exprs: [
+      'overleaf_instance_disk_used_bytes{mount="/"}',
+      'overleaf_instance_disk_used_bytes{mount="/var/lib/overleaf"}',
+      'overleaf_instance_disk_used_bytes{mount="/tmp"}',
+    ],
+  },
+  disk_io: {
+    exprs: [
+      'overleaf_instance_disk_io_bytes_per_second{direction="read"}',
+      'overleaf_instance_disk_io_bytes_per_second{direction="write"}',
+    ],
+    scale: PERIOD_10MIN,
+  },
+  network_io: {
+    exprs: [
+      'sum(overleaf_instance_network_bytes_per_second{iface!="busiest",direction="in"})',
+      'sum(overleaf_instance_network_bytes_per_second{iface!="busiest",direction="out"})',
+    ],
+    scale: PERIOD_10MIN,
+  },
+  network_if_top: {
+    exprs: [
+      'overleaf_instance_network_bytes_per_second{iface="busiest",direction="in"}',
+      'overleaf_instance_network_bytes_per_second{iface="busiest",direction="out"}',
+    ],
+    scale: PERIOD_10MIN,
+  },
+}
+
 /** Daily-metric windows -> lookback days. */
 const DAILY_WINDOWS = { month: 30, '6m': 180, year: 365 }
 /** Fast-metric windows -> lookback hours. */
@@ -71,6 +148,60 @@ async function page(req, res, next) {
   }
 }
 
+/**
+ * Try to fetch a series from Prometheus. Returns an array of
+ * {day, values} points or null when Prometheus is unavailable/empty.
+ */
+async function seriesFromPrometheus(metric, window) {
+  const baseUrl = Settings.instanceStats?.prometheusUrl
+  const mapping = PROMQL[metric]
+  if (!baseUrl || !mapping) return null
+
+  const fast = FAST_METRICS.includes(metric)
+  const windowsSec = fast
+    ? { hour: 3600, '6h': 21600, day: 86400, week: 604800 }
+    : { month: 30 * 86400, '6m': 180 * 86400, year: 365 * 86400 }
+  const windowSec =
+    window === 'all' ? (fast ? 14 * 86400 : 365 * 86400) : windowsSec[window]
+  if (!windowSec) return null
+
+  const end = Math.floor(Date.now() / 1000)
+  const start = end - windowSec
+  const step = Math.max(15, Math.ceil(windowSec / 600 / 15) * 15)
+
+  const scale = mapping.scale || 1
+  try {
+    const seriesArrays = []
+    for (const expr of mapping.exprs) {
+      const s = await promQueryRange(baseUrl, expr, start, end, step)
+      if (!s) return null
+      seriesArrays.push(s)
+    }
+    // align all series to the union of their slots (ascending)
+    const daySet = new Set()
+    for (const arr of seriesArrays) for (const s of arr) daySet.add(s.day)
+    const days = [...daySet].sort((a, b) => a - b)
+    const lookups = seriesArrays.map(arr => new Map(arr.map(s => [s.day, s.value])))
+    const points = []
+    for (const day of days) {
+      const values = lookups.map(m => {
+        if (!m.has(day)) return null
+        const v = m.get(day)
+        return Math.round(v * scale * 100) / 100
+      })
+      if (values.every(v => v === null)) continue
+      points.push({ day, values })
+    }
+    return points.length > 0 ? points : null
+  } catch (err) {
+    logger.warn(
+      { err: String(err), metric },
+      'Prometheus series fetch failed, falling back to collection'
+    )
+    return null
+  }
+}
+
 async function series(req, res, next) {
   const metric = req.query.metric
   const window = req.query.window || 'month'
@@ -78,6 +209,17 @@ async function series(req, res, next) {
   try {
     if (typeof metric !== 'string' || !STAT_KEYS.includes(metric)) {
       return res.status(400).json({ message: 'Invalid metric' })
+    }
+
+    // Prefer Prometheus when configured
+    const promPoints = await seriesFromPrometheus(metric, window)
+    if (promPoints) {
+      return res.status(200).json({
+        metric,
+        window,
+        source: 'prometheus',
+        points: promPoints,
+      })
     }
 
     const fast = FAST_METRICS.includes(metric)
@@ -138,6 +280,34 @@ async function series(req, res, next) {
 
 /** Latest fast (10-minute) bucket per metric — for the "current values" panel. */
 async function current(req, res, next) {
+  const baseUrl = Settings.instanceStats?.prometheusUrl
+
+  // Prefer Prometheus instant queries when configured
+  if (baseUrl) {
+    try {
+      const values = {}
+      let asAt = null
+      for (const metric of FAST_METRICS) {
+        const mapping = PROMQL[metric]
+        if (!mapping) continue
+        const scale = mapping.scale || 1
+        const slotValues = []
+        for (const expr of mapping.exprs) {
+          const v = await promQuery(baseUrl, expr)
+          slotValues.push(v === null ? null : Math.round(v * scale * 100) / 100)
+        }
+        values[metric] = slotValues
+        asAt = asAt || Date.now()
+      }
+      return res.status(200).json({ asAt, values, source: 'prometheus' })
+    } catch (err) {
+      logger.warn(
+        { err: String(err) },
+        'Prometheus current fetch failed, falling back to collection'
+      )
+    }
+  }
+
   try {
     const values = {}
     let asAt = null
@@ -151,7 +321,7 @@ async function current(req, res, next) {
       values[metric] = doc ? doc.values : null
       if (doc && (!asAt || doc.day > asAt)) asAt = doc.day
     }
-    return res.status(200).json({ asAt, values })
+    return res.status(200).json({ asAt, values, source: 'collection' })
   } catch (err) {
     logger.error({ err }, 'Failed to fetch current instance stats')
     next(err)
