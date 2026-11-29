@@ -61,25 +61,17 @@ function makeGauge(def, collect) {
     collect: async function () {
       const gauge = this
       try {
-        const set = (labels, value) => {
-          if (value === null || value === undefined || Number.isNaN(value)) {
-            console.error('[IS-DEBUG] set SKIPPED', def.name, value)
-            return
-          }
-          try {
-            if (def.labels) gauge.labels(labels).set(value)
-            else gauge.set(value)
-            console.error('[IS-DEBUG] set OK', def.name, value)
-          } catch (e2) {
-            console.error('[IS-DEBUG] set THREW', def.name, String(e2).slice(0, 100))
-          }
-        }
-        // TEMP-DEBUG
-        console.error('[IS-DEBUG] collect start', def.name)
-        const r = await withTimeout(collect(set), SCRAPE_TIMEOUT_MS, def.name)
-        console.error('[IS-DEBUG] collect done', def.name, String(r).slice(0, 40))
+        const set = def.labels
+          ? (labels, value) => {
+              if (value === null || value === undefined || Number.isNaN(value)) return
+              gauge.labels(labels).set(value)
+            }
+          : value => {
+              if (value === null || value === undefined || Number.isNaN(value)) return
+              gauge.set(value)
+            }
+        await withTimeout(collect(set), SCRAPE_TIMEOUT_MS, def.name)
       } catch (err) {
-        console.error('[IS-DEBUG] collect ERROR', def.name, String(err).slice(0, 120))
         logger.warn({ err: String(err), metric: def.name }, 'Instance stats gauge collect failed')
       }
     },
@@ -99,12 +91,7 @@ export function registerInstanceStatsMetrics() {
 
   makeGauge(
     { name: 'overleaf_instance_users_total', help: 'Total registered users.' },
-    async set => {
-      const dbconn = mongoose.connection
-      const n = await countDocuments('users')
-      console.error('[IS-DBG] users_total readyState=', dbconn.readyState, 'n=', n, 'db=', dbconn.db && dbconn.db.databaseName)
-      set(n)
-    }
+    async set => set(await countDocuments('users'))
   )
   makeGauge(
     {
@@ -185,7 +172,6 @@ export function registerInstanceStatsMetrics() {
     },
     set =>
       latestStatValue('top10_projects').then(v => {
-        console.error('[IS-DBG] top10 latestStatValue=', JSON.stringify(v))
         if (v && v[0] !== undefined) set(v[0])
       })
   )
@@ -229,7 +215,6 @@ export function registerInstanceStatsMetrics() {
     { name: 'overleaf_instance_memory_used_bytes', help: 'Used host memory (bytes).' },
     async set => {
       const mem = await si.mem()
-      console.error('[IS-DBG] mem =', JSON.stringify(mem).slice(0, 120))
       set(mem.used)
     }
   )
