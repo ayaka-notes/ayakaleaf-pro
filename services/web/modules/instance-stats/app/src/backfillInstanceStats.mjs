@@ -114,11 +114,18 @@ async function main() {
     await histogramByDay(db.collection('deletedUsers'), 'deletedAt', dayStarts)
   )
 
-  // ---- write (never overwrite existing real data) ---------------------------
-  const existing = await InstanceStat.distinct('statKey', {})
-  const existingCount = await InstanceStat.countDocuments({})
+  // ---- write (never overwrite days that already have real data) -------------
+  const existingPairs = new Set(
+    (
+      await InstanceStat.find(
+        { day: { $in: dayStarts } },
+        { statKey: 1, day: 1 }
+      ).lean()
+    ).map(d => `${d.statKey}:${d.day.getTime()}`)
+  )
   const ops = []
   const push = (statKey, day, values) => {
+    if (existingPairs.has(`${statKey}:${day.getTime()}`)) return
     ops.push({
       updateOne: {
         filter: { statKey, day },
@@ -128,8 +135,6 @@ async function main() {
     })
   }
 
-  // Only backfill statKeys that do not exist at all yet — if a key already
-  // has real daily points, leave the whole metric untouched.
   const writeStats = {
     user_count: userCount,
     active_users: activeUsers,
@@ -144,10 +149,6 @@ async function main() {
   }
 
   for (const [statKey, valuesByDay] of Object.entries(writeStats)) {
-    if (existing.includes(statKey)) {
-      logger.info({ statKey }, 'Skipping backfill, metric already has data')
-      continue
-    }
     dayStarts.forEach((day, i) => push(statKey, day, valuesByDay[i]))
   }
 
