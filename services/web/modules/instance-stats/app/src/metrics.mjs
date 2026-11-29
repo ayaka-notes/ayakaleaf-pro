@@ -82,37 +82,40 @@ export function registerInstanceStatsMetrics() {
   const db = () => mongoose.connection.db
 
   // --- live app statistics -------------------------------------------------
+  const countDocuments = (collection, filter) =>
+    db().collection(collection).countDocuments(filter || {})
+
   makeGauge(
     { name: 'overleaf_instance_users_total', help: 'Total registered users.' },
-    set => set(db().collection('users').countDocuments())
+    async set => set(await countDocuments('users'))
   )
   makeGauge(
     {
       name: 'overleaf_instance_users_active',
       help: 'Users active in the last 24 h.',
     },
-    set => {
+    async set => {
       const since = new Date(Date.now() - 24 * 3600 * 1000)
-      return set(db().collection('users').countDocuments({ lastActive: { $gte: since } }))
+      set(await countDocuments('users', { lastActive: { $gte: since } }))
     }
   )
   makeGauge(
     { name: 'overleaf_instance_projects_total', help: 'Total projects.' },
-    set => set(db().collection('projects').countDocuments())
+    async set => set(await countDocuments('projects'))
   )
   makeGauge(
     {
       name: 'overleaf_instance_projects_active',
       help: 'Projects updated in the last 24 h.',
     },
-    set => {
+    async set => {
       const since = new Date(Date.now() - 24 * 3600 * 1000)
-      return set(db().collection('projects').countDocuments({ lastUpdated: { $gte: since } }))
+      set(await countDocuments('projects', { lastUpdated: { $gte: since } }))
     }
   )
   makeGauge(
     { name: 'overleaf_instance_files_total', help: 'Total files (docs).' },
-    set => set(db().collection('docs').countDocuments())
+    async set => set(await countDocuments('docs'))
   )
 
   // --- live storage ----------------------------------------------------------
@@ -128,7 +131,9 @@ export function registerInstanceStatsMetrics() {
         db()
           .command({ dbStats: 1 })
           .then(s => set({ component: 'mongodb' }, s.size))
-          .catch(() => {})
+          .catch(err =>
+            logger.warn({ err: String(err) }, 'instance stats: mongo dbStats failed')
+          )
       )
       jobs.push(
         (async () => {
@@ -140,7 +145,9 @@ export function registerInstanceStatsMetrics() {
             ])
             set({ component: 'redis_ram' }, parseRedisInfoInt(infoMemory, 'used_memory'))
             set({ component: 'redis_disk' }, parseRedisInfoInt(infoAof, 'aof_current_size'))
-          } catch {}
+          } catch (err) {
+            logger.warn({ err: String(err) }, 'instance stats: redis INFO failed')
+          }
         })()
       )
       jobs.push(
@@ -207,7 +214,7 @@ export function registerInstanceStatsMetrics() {
   makeGauge(
     { name: 'overleaf_instance_cpu_load1', help: 'Host 1-minute load average.' },
     async set => {
-      set((await si.load()).currentLoad)
+      set((await si.currentLoad()).currentLoad)
     }
   )
   makeGauge(
@@ -223,7 +230,7 @@ export function registerInstanceStatsMetrics() {
       labels: ['mount'],
     },
     async set => {
-      const usage = await si.fsUsage()
+      const usage = await si.fsSize()
       for (const mount of ['/', '/var/lib/overleaf', '/tmp']) {
         const entry = usage.find(f => f.mount === mount)
         if (entry) set({ mount }, entry.used)

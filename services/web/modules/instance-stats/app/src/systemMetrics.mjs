@@ -11,10 +11,8 @@ import si from 'systeminformation'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const SAMPLE_INTERVAL_MS = 2000
 
-function mountUsedBytes(fsUsage, mount) {
-  const entry = fsUsage.find(
-    f => f.mount === mount || (mount !== '/' && f.mount.startsWith(mount))
-  )
+function mountUsedBytes(fsSize, mount) {
+  const entry = fsSize.find(f => f.mount === mount)
   return entry ? entry.used : 0
 }
 
@@ -45,11 +43,11 @@ function topNetIface(rates, key) {
  * }>}
  */
 export async function getSystemSnapshot() {
-  const [mem, load, time, fsUsage] = await Promise.all([
+  const [mem, load, time, fsSize] = await Promise.all([
     si.mem(),
-    si.load(),
+    si.currentLoad(),
     si.time(),
-    si.fsUsage(),
+    si.fsSize(),
   ])
 
   // I/O rates: sample twice to let si.* establish a baseline
@@ -83,9 +81,9 @@ export async function getSystemSnapshot() {
     cpuLoad: load.currentLoad,
     uptimeSeconds: time.uptime,
     diskUsageBytes: [
-      mountUsedBytes(fsUsage, '/'),
-      mountUsedBytes(fsUsage, '/var/lib/overleaf'),
-      mountUsedBytes(fsUsage, '/tmp'),
+      mountUsedBytes(fsSize, '/'),
+      mountUsedBytes(fsSize, '/var/lib/overleaf'),
+      mountUsedBytes(fsSize, '/tmp'),
     ],
     diskIoPerSec: [diskRead, diskWrite],
     netTotalPerSec: [rxTotal, txTotal],
