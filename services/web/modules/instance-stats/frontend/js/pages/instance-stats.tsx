@@ -1,6 +1,9 @@
+import React from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { fetchSeries } from '../features/instance-stats/api'
 import { STAT_CONFIG } from '../features/instance-stats/config'
-import { renderChart } from '../features/instance-stats/render'
+import StatChart from '../features/instance-stats/chart'
+import CurrentValues from '../features/instance-stats/current-values'
 import type { TabId, WindowGroup, WindowKey } from '../features/instance-stats/types'
 
 const WINDOW_SETS: Record<
@@ -44,7 +47,6 @@ function visibleStats(root: HTMLElement) {
   )
 }
 
-/** Window group for a tab: 'fast' when all of its charts are fast metrics. */
 function windowGroupForTab(root: HTMLElement, tabId: TabId): WindowGroup {
   const stats = visibleStats(root).filter(stat => stat.tabId === tabId)
   return stats.length > 0 && stats.every(stat => stat.windowGroup === 'fast')
@@ -57,10 +59,10 @@ function syncWindowSelect(select: HTMLSelectElement, group: WindowGroup) {
   const current = select.value as WindowKey
   if (
     select.options.length > 0 &&
-    [...select.options].some(o => o.value === options[0].value) &&
+    options.some(o => o.value === select.options[0]?.value) &&
     options.some(o => o.value === current)
   ) {
-    return // same option set already in place
+    return
   }
   select.innerHTML = ''
   for (const opt of options) {
@@ -76,7 +78,9 @@ function syncWindowSelect(select: HTMLSelectElement, group: WindowGroup) {
 
 function getWindowValue(select: HTMLSelectElement): WindowKey {
   const value = select.value as WindowKey
-  if (Object.values(WINDOW_SETS).some(set => set.some(o => o.value === value))) {
+  if (
+    Object.values(WINDOW_SETS).some(set => set.some(o => o.value === value))
+  ) {
     return value
   }
   return 'month'
@@ -91,54 +95,71 @@ function renderEmpty(container: HTMLElement, title: string) {
   container.appendChild(note)
 }
 
-async function initInstanceStatsPage() {
+type StatRoot = { root: Root; unmounted: boolean }
+const chartRoots = new Map<string, StatRoot>()
+
+function mountChart(container: HTMLElement, stat: (typeof STAT_CONFIG)[number], points: { day: number; values: number[] }[], window: WindowKey) {
+  if (!chartRoots.has(stat.id)) {
+    chartRoots.set(stat.id, { root: createRoot(container), unmounted: false })
+  }
+  const entry = chartRoots.get(stat.id)!
+  entry.root.render(
+    <StatChart stat={stat} points={points} window={window} />
+  )
+}
+
+async function renderChartFor(stat: (typeof STAT_CONFIG)[number], window: WindowKey) {
+  const container = document.getElementById(stat.id)
+  if (!container) return
+  try {
+    const series = await fetchSeries(stat.metric, window)
+    if (series.points.length === 0) {
+      renderEmpty(container, stat.title)
+      return
+    }
+    mountChart(container, stat, series.points, window)
+  } catch {
+    renderEmpty(container, stat.title)
+  }
+}
+
+let renderSeq = 0
+
+async function renderWindow(window: WindowKey, tabId: TabId) {
+  const mySeq = ++renderSeq
+  const jobs = visibleStats(document.getElementById('instance-stats-root')!).filter(
+    stat => stat.tabId === tabId
+  )
+    .map(async stat => {
+      await renderChartFor(stat, window)
+    })
+  await Promise.allSettled(jobs)
+  if (mySeq !== renderSeq) return
+}
+
+function initInstanceStatsPage() {
   const root = document.getElementById('instance-stats-root')
   const select = document.getElementById('timeFilter') as HTMLSelectElement | null
   if (!root || !select) return
 
-  let requestId = 0
-
-  const renderWindow = async (window: WindowKey, tabId: TabId) => {
-    const myRequestId = ++requestId
-    const jobs = visibleStats(root)
-      .filter(stat => stat.tabId === tabId)
-      .map(async stat => {
-        const container = document.getElementById(stat.id)
-        if (!container) return
-        try {
-          const series = await fetchSeries(stat.metric, window)
-          if (myRequestId !== requestId) return
-          if (series.points.length === 0) {
-            renderEmpty(container, stat.title)
-            return
-          }
-          await renderChart(stat, series.points, window)
-        } catch (err) {
-          renderEmpty(container, stat.title)
-        }
-      })
-    await Promise.allSettled(jobs)
+  // current-values panel (System tab)
+  const currentPanel = document.getElementById('current-values')
+  if (currentPanel) {
+    const panelRoot = createRoot(currentPanel)
+    panelRoot.render(<CurrentValues />)
   }
 
   const renderActiveTab = () => {
     const tabId = getTabIdFromHash()
     syncWindowSelect(select, windowGroupForTab(root, tabId))
-    // Delay a tick so the bootstrap tab pane is visible before Plotly sizes
-    // the chart container.
-    setTimeout(() => void renderWindow(getWindowValue(select), tabId), 0)
+    setTimeout(() => {
+      void renderWindow(getWindowValue(select), tabId)
+    }, 0)
   }
 
-  select.addEventListener('change', () => {
-    renderActiveTab()
-  })
-
-  window.addEventListener('hashchange', () => {
-    // Bookmarkable tabs update the hash first; wait a tick before rerender.
-    renderActiveTab()
-  })
-
-  // Initial render based on current hash.
+  select.addEventListener('change', renderActiveTab)
+  window.addEventListener('hashchange', renderActiveTab)
   renderActiveTab()
 }
 
-void initInstanceStatsPage()
+initInstanceStatsPage()

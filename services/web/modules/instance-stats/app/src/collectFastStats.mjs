@@ -1,9 +1,9 @@
 /**
- * Fast (10-minute) collector for the System tab:
- * memory, CPU load, uptime, disk usage, disk I/O, network I/O.
+ * Fast (10-minute) collector for the System tab.
  *
- * Counters from /proc are cumulative, so the delta since the previous
- * bucket is published; first bucket after boot/restart reports 0.
+ * Based on `systeminformation`: memory, CPU load, uptime, disk usage,
+ * disk I/O rate, network I/O rate (per-second rates sampled over 2 s and
+ * scaled to the 10-minute bucket).
  *
  * Old buckets are pruned (INSTANCE_STATS_FAST_RETENTION_DAYS, default 14).
  */
@@ -11,14 +11,7 @@ import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import mongoose from '../../../../app/src/infrastructure/Mongoose.mjs'
 import { InstanceStat } from './models/InstanceStat.mjs'
-import {
-  usedMemoryBytes,
-  cpuLoad,
-  uptimeSeconds,
-  cumulativeNetworkPerInterface,
-  cumulativeDiskIoBytes,
-  diskUsageBytes,
-} from './systemMetrics.mjs'
+import { getSystemSnapshot } from './systemMetrics.mjs'
 
 const GRANULARITY = '10m'
 const STEP_MS = 10 * 60 * 1000
@@ -35,24 +28,6 @@ async function upsert({ statKey, bucket, values }) {
   )
 }
 
-async function deltaFor(counterKey, bucket, current) {
-  const prev = await InstanceStat.findOne({
-    statKey: counterKey,
-    granularity: GRANULARITY,
-    day: { $lt: bucket },
-  })
-    .sort({ day: -1 })
-    .lean()
-  let d0 = 0
-  let d1 = 0
-  if (Array.isArray(prev?.values) && prev.values.length === 2) {
-    d0 = Math.max(0, current[0] - (prev.values[0] || 0))
-    d1 = Math.max(0, current[1] - (prev.values[1] || 0))
-  }
-  await upsert({ statKey: counterKey, bucket, values: current })
-  return [d0, d1]
-}
-
 async function main() {
   if (!Settings.instanceStats?.enabled) {
     logger.info({ enabled: false }, 'Fast instance stats collection disabled')
@@ -63,14 +38,12 @@ async function main() {
 
   const bucket = alignBucket(new Date())
   const retentionDays =
-    Settings.instanceStats?.fastRetentionDays ||
-    parseInt(process.env.INSTANCE_STATS_FAST_RETENTION_DAYS, 10) ||
-    14
+    Settings.instanceStats?.fastRetentionDays || 14
   const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
 
   logger.info({ bucket }, 'Collecting fast instance statistics')
 
-  // prune old fast buckets (incl. per-interface counters with a suffix)
+  // prune old fast buckets
   const staleKeys = await InstanceStat.distinct('statKey', {
     granularity: GRANULARITY,
     day: { $lt: cutoff },
@@ -83,43 +56,22 @@ async function main() {
     })
   }
 
-  await upsert({ statKey: 'system_memory', bucket, values: [usedMemoryBytes()] })
-  await upsert({ statKey: 'cpu_load', bucket, values: [cpuLoad()] })
-  await upsert({ statKey: 'uptime', bucket, values: [uptimeSeconds()] })
-  await upsert({ statKey: 'disk_usage', bucket, values: await diskUsageBytes() })
+  const snap = await getSystemSnapshot()
 
-  const perIface = cumulativeNetworkPerInterface()
-  if (perIface) {
-    let rxTotal = 0
-    let txTotal = 0
-    let topIface = null
-    let topRx = -1
-    for (const [iface, [rx, tx]] of perIface) {
-      rxTotal += rx
-      txTotal += tx
-      if (rx > topRx) {
-        topRx = rx
-        topIface = iface
-      }
-    }
-    const [netIn, netOut] = await deltaFor('network_counters', bucket, [rxTotal, txTotal])
-    await upsert({ statKey: 'network_io', bucket, values: [netIn, netOut] })
+  await upsert({ statKey: 'system_memory', bucket, values: [snap.memoryBytes] })
+  await upsert({ statKey: 'cpu_load', bucket, values: [snap.cpuLoad] })
+  await upsert({ statKey: 'uptime', bucket, values: [snap.uptimeSeconds] })
+  await upsert({ statKey: 'disk_usage', bucket, values: snap.diskUsageBytes })
 
-    if (topIface) {
-      const [ifRx, ifTx] = perIface.get(topIface)
-      const [ifIn, ifOut] = await deltaFor(
-        `netif_counters:${topIface}`,
-        bucket,
-        [ifRx, ifTx]
-      )
-      await upsert({ statKey: 'network_if_top', bucket, values: [ifIn, ifOut] })
-    }
-  }
+  const [diskRead, diskWrite] = snap.diskIoPerSec
+  await upsert({ statKey: 'disk_io', bucket, values: [diskRead, diskWrite] })
 
-  const diskCounters = cumulativeDiskIoBytes()
-  if (diskCounters) {
-    const [diskRead, diskWrite] = await deltaFor('disk_counters', bucket, diskCounters)
-    await upsert({ statKey: 'disk_io', bucket, values: [diskRead, diskWrite] })
+  const [netIn, netOut] = snap.netTotalPerSec
+  await upsert({ statKey: 'network_io', bucket, values: [netIn, netOut] })
+
+  if (snap.topNetIface && snap.netIfRates.has(snap.topNetIface)) {
+    const [ifRx, ifTx] = snap.netIfRates.get(snap.topNetIface)
+    await upsert({ statKey: 'network_if_top', bucket, values: [ifRx, ifTx] })
   }
 
   logger.info({ bucket }, 'Collected fast instance statistics')

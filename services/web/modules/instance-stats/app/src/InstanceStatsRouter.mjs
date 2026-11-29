@@ -23,6 +23,12 @@ export default {
       AuthorizationMiddleware.ensureUserIsSiteAdmin,
       InstanceStatsController.series
     )
+
+    webRouter.get(
+      '/admin/instance-stats/api/current',
+      AuthorizationMiddleware.ensureUserIsSiteAdmin,
+      InstanceStatsController.current
+    )
   },
 }
 

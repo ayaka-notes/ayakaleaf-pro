@@ -1,119 +1,95 @@
 /**
- * Shared system-metric readers (/proc based) + cumulative-counter delta
- * helpers, used by both the daily and the 10-minute collectors.
+ * Local system metrics, based on the `systeminformation` package.
+ *
+ * Absolute values (memory, load, uptime, disk usage) are read directly.
+ * I/O rates (disk, network) are derived by sampling si.fsStats() /
+ * si.networkStats() twice with a short interval — these APIs report
+ * per-second rates since the previous call within this process.
  */
-import { readFileSync } from 'node:fs'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import si from 'systeminformation'
 
-const execFileAsync = promisify(execFile)
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const SAMPLE_INTERVAL_MS = 2000
 
-function readProcIntKb(text, key) {
-  const m = text.match(new RegExp(`^${key}:\\s+(\\d+)\\s+kB`, 'm'))
-  return m ? parseInt(m[1], 10) * 1024 : 0
+function mountUsedBytes(fsUsage, mount) {
+  const entry = fsUsage.find(
+    f => f.mount === mount || (mount !== '/' && f.mount.startsWith(mount))
+  )
+  return entry ? entry.used : 0
 }
 
-/** Used system memory in bytes (MemTotal - MemAvailable). */
-export function usedMemoryBytes() {
-  try {
-    const text = readFileSync('/proc/meminfo', 'utf8')
-    const total = readProcIntKb(text, 'MemTotal')
-    const available = readProcIntKb(text, 'MemAvailable')
-    return Math.max(0, total - available)
-  } catch {
-    return 0
+function topNetIface(rates, key) {
+  let top = null
+  let topVal = -1
+  for (const [iface, [rx, tx]] of rates) {
+    const val = key === 'rx' ? rx : tx
+    if (val > topVal) {
+      topVal = val
+      top = iface
+    }
   }
-}
-
-/** 1-minute load average. */
-export function cpuLoad() {
-  try {
-    return parseFloat(readFileSync('/proc/loadavg', 'utf8').split(/\s+/)[0])
-  } catch {
-    return 0
-  }
-}
-
-/** Seconds since boot. */
-export function uptimeSeconds() {
-  try {
-    return parseFloat(readFileSync('/proc/uptime', 'utf8').split(/\s+/)[0])
-  } catch {
-    return 0
-  }
+  return top
 }
 
 /**
- * Per-interface cumulative bytes: Map<iface, [rx, tx]> for all non-loopback
- * interfaces, or null when /proc/net/dev is not readable.
+ * One snapshot of all system metrics.
+ * @returns {Promise<{
+ *   memoryBytes: number,
+ *   cpuLoad: number,
+ *   uptimeSeconds: number,
+ *   diskUsageBytes: number[],
+ *   diskIoPerSec: [number, number],
+ *   netTotalPerSec: [number, number],
+ *   netIfRates: Map<string, [number, number]>,
+ *   topNetIface: string | null,
+ * }>}
  */
-export function cumulativeNetworkPerInterface() {
-  try {
-    const lines = readFileSync('/proc/net/dev', 'utf8')
-      .trim()
-      .split('\n')
-      .slice(2)
-    const result = new Map()
-    for (const line of lines) {
-      const sep = line.indexOf(':')
-      if (sep < 0) continue
-      const iface = line.slice(0, sep).trim()
-      if (iface === 'lo') continue
-      const fields = line
-        .slice(sep + 1)
-        .trim()
-        .split(/\s+/)
-        .map(Number)
-      const rx = Number.isFinite(fields[0]) ? fields[0] : 0
-      const tx = Number.isFinite(fields[8]) ? fields[8] : 0
-      result.set(iface, [rx, tx])
-    }
-    return result
-  } catch {
-    return null
+export async function getSystemSnapshot() {
+  const [mem, load, time, fsUsage] = await Promise.all([
+    si.mem(),
+    si.load(),
+    si.time(),
+    si.fsUsage(),
+  ])
+
+  // I/O rates: sample twice to let si.* establish a baseline
+  await si.fsStats()
+  await si.networkStats()
+  await sleep(SAMPLE_INTERVAL_MS)
+  const fs2 = await si.fsStats()
+  const net2 = await si.networkStats()
+
+  const diskRead = fs2
+    .filter(f => f.fs && !f.fs.startsWith('loop') && !f.fs.startsWith('ram'))
+    .reduce((sum, f) => sum + (f.readBytes || 0), 0)
+  const diskWrite = fs2
+    .filter(f => f.fs && !f.fs.startsWith('loop') && !f.fs.startsWith('ram'))
+    .reduce((sum, f) => sum + (f.writeBytes || 0), 0)
+
+  const netIfRates = new Map()
+  let rxTotal = 0
+  let txTotal = 0
+  for (const n of net2) {
+    const rx = n.rxBytes || 0
+    const tx = n.txBytes || 0
+    if (n.iface === 'lo') continue
+    netIfRates.set(n.iface, [rx, tx])
+    rxTotal += rx
+    txTotal += tx
   }
-}
 
-const SECTOR_SIZE = 512
-const DISK_NAME_RE =
-  /^(sd[a-z]+$|vd[a-z]+$|nvme\d+n\d+p?\d*$|dm-\d+$|xvd[a-z]+$|mmcblk\d+$)/
-
-/** Cumulative disk I/O bytes [read, write] over whole-disk devices. */
-export function cumulativeDiskIoBytes() {
-  try {
-    const lines = readFileSync('/proc/diskstats', 'utf8').trim().split('\n')
-    let read = 0
-    let write = 0
-    for (const line of lines) {
-      const f = line.trim().split(/\s+/)
-      if (f.length < 10) continue
-      if (!DISK_NAME_RE.test(f[2])) continue
-      read += (Number(f[5]) || 0) * SECTOR_SIZE
-      write += (Number(f[9]) || 0) * SECTOR_SIZE
-    }
-    return [read, write]
-  } catch {
-    return null
-  }
-}
-
-/** Used bytes [/, /var/lib/overleaf, /tmp] (zeros on failure). */
-export async function diskUsageBytes() {
-  try {
-    const { stdout } = await execFileAsync('df', [
-      '-B1',
-      '/',
-      '/var/lib/overleaf',
-      '/tmp',
-    ])
-    const lines = stdout.trim().split('\n').slice(1)
-    const used = lines.map(l => {
-      // df -B1 output: Filesystem, 1B-blocks, Used, Available, Capacity, Mount
-      const f = l.trim().split(/\s+/)
-      return Number.isFinite(Number(f[2])) ? Number(f[2]) : 0
-    })
-    return [used[0] || 0, used[1] || 0, used[2] || 0]
-  } catch {
-    return [0, 0, 0]
+  return {
+    memoryBytes: mem.used,
+    cpuLoad: load.currentLoad,
+    uptimeSeconds: time.uptime,
+    diskUsageBytes: [
+      mountUsedBytes(fsUsage, '/'),
+      mountUsedBytes(fsUsage, '/var/lib/overleaf'),
+      mountUsedBytes(fsUsage, '/tmp'),
+    ],
+    diskIoPerSec: [diskRead, diskWrite],
+    netTotalPerSec: [rxTotal, txTotal],
+    netIfRates,
+    topNetIface: topNetIface(netIfRates, 'rx'),
   }
 }

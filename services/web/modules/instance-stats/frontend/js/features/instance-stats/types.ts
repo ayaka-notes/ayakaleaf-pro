@@ -45,6 +45,11 @@ export interface SeriesResponse {
   points: SeriesPoint[]
 }
 
+export interface CurrentData {
+  asAt: number | null
+  values: Record<string, number[] | null>
+}
+
 export interface StatConfig {
   id: string
   metric: StatKey

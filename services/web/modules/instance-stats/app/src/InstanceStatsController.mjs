@@ -85,8 +85,7 @@ async function series(req, res, next) {
     let granularity
 
     if (fast) {
-      const fastRetentionDays =
-        Settings.instanceStats?.fastRetentionDays || 14
+      const fastRetentionDays = Settings.instanceStats?.fastRetentionDays || 14
       const cutoffHours =
         window === 'all'
           ? fastRetentionDays * 24
@@ -137,7 +136,30 @@ async function series(req, res, next) {
   }
 }
 
+/** Latest fast (10-minute) bucket per metric — for the "current values" panel. */
+async function current(req, res, next) {
+  try {
+    const values = {}
+    let asAt = null
+    for (const metric of FAST_METRICS) {
+      const doc = await InstanceStat.findOne(
+        { statKey: metric, granularity: '10m' },
+        { day: 1, values: 1 }
+      )
+        .sort({ day: -1 })
+        .lean()
+      values[metric] = doc ? doc.values : null
+      if (doc && (!asAt || doc.day > asAt)) asAt = doc.day
+    }
+    return res.status(200).json({ asAt, values })
+  } catch (err) {
+    logger.error({ err }, 'Failed to fetch current instance stats')
+    next(err)
+  }
+}
+
 export default {
   page,
   series,
+  current,
 }

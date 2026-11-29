@@ -61,6 +61,8 @@ block content
 										#file-sizes.stat-chart
 
 									.tab-pane(role='tabpanel' id='system')
+										#current-values
+										hr
 										#system-memory.stat-chart
 										#cpu-load.stat-chart
 										#uptime.stat-chart
@@ -68,6 +70,3 @@ block content
 										#disk-io.stat-chart
 										#network-io.stat-chart
 										#network-if-top.stat-chart
-
-block prepend foot-scripts
-	script(src='https://cdn.plot.ly/plotly-3.0.1.min.js' charset='utf-8' nonce=scriptNonce defer=deferScripts)

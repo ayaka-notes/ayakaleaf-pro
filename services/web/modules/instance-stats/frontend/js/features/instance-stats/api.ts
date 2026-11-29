@@ -1,4 +1,4 @@
-import type { SeriesResponse, StatKey, WindowKey } from './types'
+import type { CurrentData, SeriesResponse, StatKey, WindowKey } from './types'
 
 function isSeriesResponse(value: unknown): value is SeriesResponse {
   if (!value || typeof value !== 'object') return false
@@ -25,5 +25,15 @@ export async function fetchSeries(
     throw new Error(`Invalid response shape for metric ${metric}`)
   }
   return json
+}
+
+export async function fetchCurrent(): Promise<CurrentData> {
+  const res = await fetch('/admin/instance-stats/api/current', {
+    headers: { Accept: 'application/json' },
+  })
+  if (!res.ok) {
+    throw new Error(`Failed to fetch current stats (${res.status})`)
+  }
+  return (await res.json()) as CurrentData
 }
 
