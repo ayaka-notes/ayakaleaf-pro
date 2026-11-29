@@ -74,14 +74,27 @@ in-process deltas between scrapes. Any standard Prometheus only needs:
 ```
 
 **2. The charts can read from Prometheus.** Set `INSTANCE_STATS_PROMETHEUS_URL`
-(e.g. `http://prometheus:9090`, reachable from the overleaf container).
+(e.g. `http://prometheus:9090`, reachable from the overleaf container) and,
+when the same metric names are scraped from multiple stacks, pin the job
+with `INSTANCE_STATS_PROMETHEUS_JOB` (injected into every promql matcher).
 The API then maps each UI stat to the matching `overleaf_instance_*`
 series (`query_range`/`query`) and falls back to the local `instanceStats`
 collection automatically when Prometheus is unavailable. The "current
-values" panel uses instant queries.
+values" panel uses instant queries and polls every 10 s while the System
+tab is visible (plus a manual Refresh button).
 
 Retention/history then come from the Prometheus TSDB instead of the local
-collection.
+collection. Example live wiring (compose):
+
+```yaml
+environment:
+  INSTANCE_STATS_ENABLED: "true"
+  INSTANCE_STATS_PROMETHEUS_URL: "http://prometheus:9090"
+  INSTANCE_STATS_PROMETHEUS_JOB: "overleaf-live"
+networks:
+  my-network:
+    aliases: [overleaf-live]   # stable scrape name for Prometheus
+```
 
 Not covered: compile counts (this build does not persist compile timestamps
 in Mongo) — noted as a known gap.
