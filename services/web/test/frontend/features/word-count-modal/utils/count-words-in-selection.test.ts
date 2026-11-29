@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import { createSegmenters } from '@/features/word-count-modal/utils/segmenters'
-import { countWordsInSelection } from '../../../frontend/js/utils/count-words-in-selection'
-import { createSentenceSegmenter } from '../../../frontend/js/utils/sentence-segmenter'
+import { countWordsInSelection } from '@/features/word-count-modal/utils/count-words-in-selection'
+import { createSentenceSegmenter } from '@/features/word-count-modal/utils/sentence-segmenter'
 
 describe('selected-text word count', function () {
   const segmenters = createSegmenters('en-US')

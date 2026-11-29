@@ -1095,10 +1095,6 @@ module.exports = {
         __dirname,
         '../modules/reference-picker/frontend/js/components/reference-picker-controller.tsx'
       ),
-      Path.resolve(
-        __dirname,
-        '../modules/selected-word-count/frontend/js/components/selected-word-count-controller.tsx'
-      ),
     ],
     mainEditorLayoutPanels: [
       Path.resolve(
