@@ -27,43 +27,70 @@ interface Item {
   sub?: string
 }
 
+function num(v: unknown): number | null {
+  return typeof v === 'number' && !Number.isNaN(v) ? v : null
+}
+
 function buildItems(data: CurrentData): Item[] {
   const v = data.values
   const items: Item[] = []
   if (v.system_memory) {
-    items.push({
-      label: 'Memory used',
-      value: bytesToGB(v.system_memory[0]),
-    })
+    const mb = num(v.system_memory[0])
+    if (mb !== null) {
+      items.push({
+        label: 'Memory used',
+        value: bytesToGB(mb),
+      })
+    }
   }
   if (v.cpu_load) {
-    items.push({ label: 'CPU load (1 min)', value: v.cpu_load[0].toFixed(2) })
+    const load = num(v.cpu_load[0])
+    if (load !== null) {
+      items.push({ label: 'CPU load (1 min)', value: load.toFixed(2) })
+    }
   }
   if (v.uptime) {
-    items.push({ label: 'Uptime', value: uptimeHuman(v.uptime[0]) })
+    const up = num(v.uptime[0])
+    if (up !== null) {
+      items.push({ label: 'Uptime', value: uptimeHuman(up) })
+    }
   }
   if (v.disk_usage) {
-    const [root, app, tmp] = v.disk_usage
-    items.push({
-      label: 'Disk /',
-      value: bytesToGB(root),
-      sub: `/var/lib/overleaf: ${bytesToGB(app)}`,
-    })
-    items.push({ label: 'Disk /tmp', value: bytesToGB(tmp) })
+    const root = num(v.disk_usage[0])
+    const app = num(v.disk_usage[1])
+    const tmp = num(v.disk_usage[2])
+    if (root !== null) {
+      items.push({
+        label: 'Disk /',
+        value: bytesToGB(root),
+        sub: app !== null ? `/var/lib/overleaf: ${bytesToGB(app)}` : undefined,
+      })
+    }
+    if (tmp !== null) {
+      items.push({ label: 'Disk /tmp', value: bytesToGB(tmp) })
+    }
   }
   if (v.disk_io) {
-    items.push({
-      label: 'Disk I/O (10 min)',
-      value: `read ${bytesToMB(v.disk_io[0])}`,
-      sub: `write ${bytesToMB(v.disk_io[1])}`,
-    })
+    const read = num(v.disk_io[0])
+    const write = num(v.disk_io[1])
+    if (read !== null || write !== null) {
+      items.push({
+        label: 'Disk I/O (10 min)',
+        value: read !== null ? `read ${bytesToMB(read)}` : '—',
+        sub: write !== null ? `write ${bytesToMB(write)}` : undefined,
+      })
+    }
   }
   if (v.network_io) {
-    items.push({
-      label: 'Network (10 min)',
-      value: `in ${bytesToMB(v.network_io[0])}`,
-      sub: `out ${bytesToMB(v.network_io[1])}`,
-    })
+    const inbound = num(v.network_io[0])
+    const outbound = num(v.network_io[1])
+    if (inbound !== null || outbound !== null) {
+      items.push({
+        label: 'Network (10 min)',
+        value: inbound !== null ? `in ${bytesToMB(inbound)}` : '—',
+        sub: outbound !== null ? `out ${bytesToMB(outbound)}` : undefined,
+      })
+    }
   }
   return items
 }

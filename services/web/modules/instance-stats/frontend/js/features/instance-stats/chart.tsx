@@ -60,11 +60,16 @@ interface StatChartProps {
 
 export function StatChart({ stat, points, window }: StatChartProps) {
   const fast = isFastWindow(window)
+  const hasData = (i: number) => points.some(p => p.values[i] !== null && p.values[i] !== undefined)
+  const series = stat.labels
+    .map((label, i) => ({ label, i }))
+    .filter(s => hasData(s.i))
   const data = points.map(p => {
-    const row: Record<string, number> = { day: p.day }
-    stat.labels.forEach((label, i) => {
-      row[label] = p.values[i] ?? 0
-    })
+    const row: Record<string, number | null> = { day: p.day }
+    for (const s of series) {
+      const v = p.values[s.i]
+      row[s.label] = v === null || v === undefined ? null : v
+    }
     return row
   })
 
@@ -101,15 +106,15 @@ export function StatChart({ stat, points, window }: StatChartProps) {
               String(name),
             ]}
           />
-          {stat.labels.length > 1 && (
+          {series.length > 1 && (
             <Legend wrapperStyle={{ fontSize: 12 }} />
           )}
-          {stat.labels.map((label, i) => (
+          {series.map((s, i) => (
             <Line
-              key={label}
+              key={s.label}
               type="monotone"
-              dataKey={label}
-              stroke={stat.colors[i % stat.colors.length]}
+              dataKey={s.label}
+              stroke={stat.colors[s.i % stat.colors.length]}
               strokeWidth={2}
               dot={{ r: 2 }}
               activeDot={{ r: 4 }}

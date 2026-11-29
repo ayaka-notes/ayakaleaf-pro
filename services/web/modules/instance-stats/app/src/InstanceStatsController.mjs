@@ -49,6 +49,14 @@ const FAST_METRICS = [
  * Prometheus, "per 10 minutes" in the UI).
  */
 const PERIOD_10MIN = 600
+
+/** Inject the configured job label into a promql expression. */
+function withJob(expr) {
+  const job = Settings.instanceStats?.prometheusJob
+  if (!job) return expr
+  if (/\{/.test(expr)) return expr.replace(/\{/, `{job="${job}",`)
+  return `${expr}{job="${job}"}`
+}
 const PROMQL = {
   active_projects: { exprs: ['overleaf_instance_projects_active'] },
   active_users: { exprs: ['overleaf_instance_users_active'] },
@@ -172,8 +180,8 @@ async function seriesFromPrometheus(metric, window) {
   const scale = mapping.scale || 1
   try {
     const seriesArrays = []
-    for (const expr of mapping.exprs) {
-      const s = await promQueryRange(baseUrl, expr, start, end, step)
+    for (const rawExpr of mapping.exprs) {
+      const s = await promQueryRange(baseUrl, withJob(rawExpr), start, end, step)
       if (!s) return null
       seriesArrays.push(s)
     }
@@ -292,8 +300,8 @@ async function current(req, res, next) {
         if (!mapping) continue
         const scale = mapping.scale || 1
         const slotValues = []
-        for (const expr of mapping.exprs) {
-          const v = await promQuery(baseUrl, expr)
+        for (const rawExpr of mapping.exprs) {
+          const v = await promQuery(baseUrl, withJob(rawExpr))
           slotValues.push(v === null ? null : Math.round(v * scale * 100) / 100)
         }
         values[metric] = slotValues

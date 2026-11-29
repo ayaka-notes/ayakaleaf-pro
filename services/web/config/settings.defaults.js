@@ -1319,6 +1319,9 @@ module.exports = {
     // http://prometheus:9090). When set and reachable, series/current are
     // served from Prometheus; otherwise the module's own collection is used.
     prometheusUrl: process.env.INSTANCE_STATS_PROMETHEUS_URL || '',
+    // Optional job label filter applied to all queries (avoids matching
+    // same-named metrics scraped from other stacks).
+    prometheusJob: process.env.INSTANCE_STATS_PROMETHEUS_JOB || '',
     userSegmentation: {
       enabled:
         process.env.INSTANCE_STATS_USER_SEGMENTATION_ENABLED === 'true',
