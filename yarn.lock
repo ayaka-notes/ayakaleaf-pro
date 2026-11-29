@@ -7017,6 +7017,7 @@ __metadata:
     "@types/react-color": "npm:^3.0.13"
     "@types/react-dom": "npm:^18.3.6"
     "@types/react-google-recaptcha": "npm:^2.1.9"
+    "@types/react-is": "npm:^19"
     "@types/react-linkify": "npm:^1.0.4"
     "@types/react-syntax-highlighter": "npm:^15.5.11"
     "@types/recurly__recurly-js": "npm:^4.38.0"
@@ -7221,6 +7222,7 @@ __metadata:
     react-google-recaptcha: "npm:^3.1.0"
     react-hook-form: "npm:^7.71.1"
     react-i18next: "npm:^13.3.1"
+    react-is: "npm:^19.3.1"
     react-linkify: "npm:^1.0.0-alpha"
     react-refresh: "npm:^0.14.0"
     react-resizable-panels: "npm:^2.1.1"
@@ -10301,6 +10303,15 @@ __metadata:
   dependencies:
     "@types/react": "npm:*"
   checksum: 10c0/12b1806ef4083524cf108fb7c83f7438feb5746e672af2589a2645de26d2ac1ed0f4b687a1e7d482f51a92a75850c074a8696396c1024a3f80e8902a780d4f95
+  languageName: node
+  linkType: hard
+
+"@types/react-is@npm:^19":
+  version: 19.3.0
+  resolution: "@types/react-is@npm:19.3.0"
+  dependencies:
+    "@types/react": "npm:*"
+  checksum: 10c0/57391be255f8af062eed4c538d77f053a6479f5011cc68ac0c6fb75e5bec7a31b9e6e92ba58bfd069d928a8c400908c869574c8a6e88e0f6266057ef59c13adb
   languageName: node
   linkType: hard
 
@@ -26536,6 +26547,13 @@ __metadata:
   version: 17.0.2
   resolution: "react-is@npm:17.0.2"
   checksum: 10c0/2bdb6b93fbb1820b024b496042cce405c57e2f85e777c9aabd55f9b26d145408f9f74f5934676ffdc46f3dcff656d78413a6e43968e7b3f92eea35b3052e9053
+  languageName: node
+  linkType: hard
+
+"react-is@npm:^19.3.1":
+  version: 19.3.1
+  resolution: "react-is@npm:19.3.1"
+  checksum: 10c0/428e02d986d56f1859c57756084489f6d2900fd686905003c405b32f1168738b78772bfa4bb6c706f5ac821199171522c28bf6434281f524f901459390a19606
   languageName: node
   linkType: hard
 
