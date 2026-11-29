@@ -1305,6 +1305,19 @@ module.exports = {
     railModals: [],
   },
 
+  // Instance statistics (services/web/modules/instance-stats).
+  // Kept in the defaults (not the module index) so the cron collector
+  // process sees the same setting as the web app.
+  instanceStats: {
+    enabled: process.env.INSTANCE_STATS_ENABLED === 'true',
+    retentionDays:
+      parseInt(process.env.INSTANCE_STATS_RETENTION_DAYS, 10) || 365,
+    userSegmentation: {
+      enabled:
+        process.env.INSTANCE_STATS_USER_SEGMENTATION_ENABLED === 'true',
+    },
+  },
+
   moduleImportSequence: [
     'history-v1',
     'launchpad',
