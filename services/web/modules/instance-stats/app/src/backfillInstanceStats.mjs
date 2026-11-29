@@ -104,7 +104,7 @@ async function main() {
 
   // ---- users ---------------------------------------------------------------
   const userCount = cumulative(
-    await histogramByDay(users, 'createdAt', dayStarts, true)
+    await histogramByDay(users, 'signUpDate', dayStarts, true)
   )
   const activeUsers = await histogramByDay(users, 'lastActive', dayStarts)
 
