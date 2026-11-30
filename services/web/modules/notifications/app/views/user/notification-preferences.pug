@@ -41,86 +41,27 @@ block content
 											h2.h4.mb-0 #{translate(ev.labelKey)}
 										p.text-muted #{translate(ev.descKey)}
 
-					p.notification-section-title #{translate("notification_channels_title")}
-					p.text-muted #{translate("notification_channels_description")}
-
-					if ! appriseConfigured
-						.alert.alert-warning.channel-apprise-hint
-							span #{translate("notification_apprise_not_configured")}
+					p.text-muted #{translate("notification_email_default")} #{userEmail}
 
 					each channelType in channelOrder
 						- const ch = channelConfiguration.channels[channelType]
-						if ch
-							.channel-card(class=(channelConfiguration.activeChannel === channelType ? 'active-channel' : null))
+						if ch && ch.browserPush
+							.channel-card
 								.channel-card-head
-									- const isActive = channelConfiguration.activeChannel === channelType
-									if ch.browserPush || ch.customUrl
-										input(type='radio' name='activeChannel' value=channelType checked=isActive disabled=ch.browserPush)
-										label.channel-title
-											span #{ch.label}
-											if ch.browserPush
-												span.text-muted (additive: delivers alongside your main channel)
-									else
-										input(type='radio' name='activeChannel' value=channelType checked=isActive)
-										label.channel-title
-											span #{ch.label}
-											if isActive
-												span.channel-active-badge #{translate("notification_channel_active")}
+									label.channel-title
+										span #{ch.label}
 								.channel-card-body
-									if ch.browserPush
-										p.text-muted #{translate("notification_browser_push_description")}
-										if ch.values.subscriptionSet
-											.text-success ✓ #{translate("notification_browser_push_enabled")}
-											- let endpointHost = ch.values.endpointHost || ''
-											p.text-muted #{endpointHost}
-											button.btn.btn-sm.btn-link(type='button' data-push-disable)
-												span #{translate("notification_browser_push_disable")}
-										else
-											button.btn.btn-sm.btn-primary(type='button' data-push-enable
-												data-vapid=(vapidPublicKey || ''))
-												span #{translate("notification_browser_push_enable")}
+									p.text-muted #{translate("notification_browser_push_description")}
+									if ch.values.subscriptionSet
+										.text-success ✓ #{translate("notification_browser_push_enabled")}
+										- let endpointHost = ch.values.endpointHost || ''
+										p.text-muted #{endpointHost}
+										button.btn.btn-sm.btn-link(type='button' data-push-disable)
+											span #{translate("notification_browser_push_disable")}
 									else
-										each field in channelFields[channelType]
-											- const value = ch.values[field.key]
-											- const isPinned = ch.pinned[field.key]
-											.channel-field
-												if isPinned
-													label #{field.label}
-													.input-group
-														input.form-control(readonly value=ch.pinned[field.key])
-														span.input-group-text #{translate("notification_field_pinned")}
-												else
-													label #{field.label}
-													if field.secret
-														input.form-control.form-control-secret(type='password'
-															name=`chval_${channelType}_${field.key}`
-															placeholder=(field.placeholder || '')
-															value=(typeof value === 'string' ? value : ''))
-													else
-														input.form-control(type='text'
-															name=`chval_${channelType}_${field.key}`
-															placeholder=(field.placeholder || '')
-															value=(typeof value === 'string' ? value : ''))
-										if ch.pinned && Object.keys(ch.pinned).length > 0
-											each val, key in ch.pinned
-												.channel-field.channel-field-pinned
-													label #{key}
-													.input-group
-														input.form-control(readonly value=val)
-														span.input-group-text #{translate("notification_field_pinned")}
-										.d-flex.align-items-center.gap-2.mt-2
-											button.btn.btn-sm.btn-secondary(data-test-channel=channelType type='button')
-												span #{translate("notification_test_channel")}
-											span.test-result(data-test-result=channelType)
-									if ch.customUrl
-										p.text-muted #{translate("notification_custom_url_description")}
-	
-					.setting-container
-						input(name='notificationUrl' id='notificationUrl' type='text' placeholder='mailto://you@example.com' value=(notificationUrl != null ? notificationUrl : ''))
-						div
-							label.checkbox-label(for='notificationUrl')
-								h2.h4.mb-0 #{translate("notification_channel_label")}
-							p.text-muted #{translate("notification_channel_fallback_hint")} #{userEmail}
+										button.btn.btn-sm.btn-primary(type='button' data-push-enable
+											data-vapid=(vapidPublicKey || ''))
+											span #{translate("notification_browser_push_enable")}
 
 					p #{translate("note_still_receives_important_emails")}
 
@@ -148,35 +89,6 @@ block content
 							const data = await res.json().catch(() => ({}))
 							return { ok: res.ok, data }
 						}
-
-						function resultSpan(type, text, isError) {
-							const span = document.querySelector(`[data-test-result="${type}"]`)
-							if (!span) return
-							span.textContent = text
-							span.className = isError ? 'text-danger small' : 'text-success small'
-						}
-
-						// Per-channel "send test"
-						document.querySelectorAll('[data-test-channel]').forEach(btn => {
-							btn.addEventListener('click', async () => {
-								const type = btn.dataset.testChannel
-								const form = document.querySelector('form[name=notificationsForm]')
-								if (form) form.dispatchEvent(new Event('submit', { cancelable: true }))
-								const card = btn.closest('.channel-card')
-								const inputs = card ? card.querySelectorAll('input[name^="chval_"]') : []
-								const values = {}
-								inputs.forEach(input => {
-									const parts = input.name.split('_') // chval_<type>_<key>
-									const key = parts.slice(2).join('_')
-									if (input.value.trim()) values[key] = input.value.trim()
-								})
-								btn.disabled = true
-								resultSpan(type, 'Sending…', false)
-								const { ok, data } = await post('/user/notification-preferences/test-channel', { channel: type, values })
-								resultSpan(type, data.message || (ok ? 'Sent.' : 'Failed.'), !ok)
-								btn.disabled = false
-							})
-						})
 
 						// Browser push: subscribe / unsubscribe
 						const vapidKey = document.querySelector('[data-push-enable]')?.dataset.vapid

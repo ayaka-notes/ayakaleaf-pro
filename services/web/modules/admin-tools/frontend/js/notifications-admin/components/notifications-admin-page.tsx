@@ -9,13 +9,8 @@ import { debugConsole } from '@/utils/debugging'
 
 type State = {
   dispatch: {
-    appriseConfigured: boolean
     dryRun: boolean
     baseDelayMs: number
-  }
-  channels?: {
-    enabled: string[]
-    pinned?: Record<string, Record<string, string>>
   }
   queue: {
     pending: number
@@ -31,7 +26,7 @@ function initialState(): State {
     return meta as State
   }
   return {
-    dispatch: { appriseConfigured: false, dryRun: false, baseDelayMs: 120000 },
+    dispatch: { dryRun: false, baseDelayMs: 120000 },
     queue: { pending: 0, processing: 0, dead: 0, recent: [] },
   }
 }
@@ -41,27 +36,6 @@ function delayLabel(ms: number): string {
   if (ms % 1000 === 0) return `${ms / 1000} s`
   return `${ms} ms`
 }
-
-// Channel types that exist in the catalog. Used to seed the local
-// `channelDraft` state before the server state arrives.
-const ALL_CHANNEL_TYPES_FALLBACK = [
-  'browserPush',
-  'telegram',
-  'discord',
-  'slack',
-  'gotify',
-  'ntfy',
-  'pushover',
-  'nextcloud',
-  'nextcloudtalk',
-  'signal',
-  'whatsapp',
-  'wechat',
-  'zoom',
-  'zulip',
-  'webhook',
-  'customUrl',
-]
 
 function ToggleButton({
   checked,
@@ -98,21 +72,6 @@ function NotificationsAdminPage() {
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [testEmail, setTestEmail] = useState('')
   const [testUrl, setTestUrl] = useState('')
-  const [channelDraft, setChannelDraft] = useState<{
-    enabled: Record<string, boolean>
-    pinned: Record<string, Record<string, string>>
-  }>(() => {
-    const meta = getMeta('ol-notificationsAdmin')
-    const enabledTypes =
-      (meta as State | null)?.channels?.enabled ||
-      ALL_CHANNEL_TYPES_FALLBACK
-    const pinned = (meta as State | null)?.channels?.pinned || {}
-    const enabled: Record<string, boolean> = {}
-    for (const t of ALL_CHANNEL_TYPES_FALLBACK) {
-      enabled[t] = enabledTypes.includes(t)
-    }
-    return { enabled, pinned }
-  })
 
   const act = useCallback(
     async (key: string, endpoint: string, payload: unknown, after?: (data: any) => void) => {
@@ -175,70 +134,6 @@ function NotificationsAdminPage() {
       }
     )
 
-  const CHANNEL_LABELS: Record<string, string> = {
-    browserPush: 'Browser notifications (Web Push)',
-    telegram: 'Telegram',
-    discord: 'Discord',
-    slack: 'Slack',
-    gotify: 'Gotify',
-    ntfy: 'ntfy',
-    pushover: 'Pushover',
-    nextcloud: 'Nextcloud',
-    nextcloudtalk: 'Nextcloud Talk',
-    signal: 'Signal (signald)',
-    whatsapp: 'WhatsApp Business',
-    wechat: 'WeChat (WeCom)',
-    zoom: 'Zoom Team Chat',
-    zulip: 'Zulip',
-    webhook: 'Generic webhook',
-    customUrl: 'Custom Apprise URL',
-  }
-
-  const PINNABLE = {
-    gotify: ['host'],
-    ntfy: ['host'],
-    nextcloud: ['host'],
-    nextcloudtalk: ['host'],
-    signal: ['host', 'port'],
-  }
-
-  const ALL_CHANNEL_TYPES = [
-    'browserPush',
-    'telegram',
-    'discord',
-    'slack',
-    'gotify',
-    'ntfy',
-    'pushover',
-    'nextcloud',
-    'nextcloudtalk',
-    'signal',
-    'whatsapp',
-    'wechat',
-    'zoom',
-    'zulip',
-    'webhook',
-    'customUrl',
-  ]
-
-  const isChannelEnabled = (type: string) => {
-    if (type in channelDraft.enabled) return channelDraft.enabled[type]
-    return (state.channels?.enabled || []).includes(type)
-  }
-
-  const saveChannels = () => {
-    const finalEnabled = ALL_CHANNEL_TYPES.filter(
-      t =>
-        t in channelDraft.enabled
-          ? channelDraft.enabled[t]
-          : (state.channels?.enabled || []).includes(t),
-    )
-    act('channels', '/admin/notifications/channels', {
-      enabledChannelTypes: finalEnabled,
-      pinned: channelDraft.pinned,
-    })
-  }
-
   return (
     <div className="container na-notifications-admin">
       <div className="na-header">
@@ -247,9 +142,9 @@ function NotificationsAdminPage() {
           Notifications
         </h1>
         <p className="na-header-desc">
-          Project-activity notifications are dispatched through the Apprise API,
-          so every recipient can choose their own channel (email by default, or
-          Telegram, Discord, ntfy, …).
+          Project-activity notifications are delivered by email (SMTP), and as
+          browser pop-ups when the user has enabled them — no external bridge
+          required.
         </p>
       </div>
 
@@ -262,92 +157,18 @@ function NotificationsAdminPage() {
         </div>
       ) : null}
 
-      {/* 1 — channel types */}
+      {/* 1 — dispatch config */}
       <div className="na-section">
         <div className="na-section-header">
           <span className="na-section-main">
             <span className="na-badge">1</span>
-            Channel types
-          </span>
-          <span className="na-queue-actions">
-            <OLButton
-              variant="secondary"
-              size="sm"
-              disabled={busy === 'channels'}
-              onClick={saveChannels}
-              data-testid="na-channels-save"
-            >
-              Save channels
-            </OLButton>
-          </span>
-        </div>
-        <div className="na-section-desc">
-          Which channels users can set up on their notification-preferences
-          page. Pinned values are fixed for all users (e.g. the Gotify/ntfy
-          server) and shown read-only there.
-        </div>
-        <div className="na-section-body">
-          <div className="na-channels-grid">
-            {ALL_CHANNEL_TYPES.map(type => (
-              <div key={type} className="na-channel-item" data-channel-type={type}>
-                <label className="na-channel-label">
-                  <input
-                    type="checkbox"
-                    checked={isChannelEnabled(type)}
-                    onChange={e =>
-                      setChannelDraft(d => ({
-                        ...d,
-                        enabled: { ...d.enabled, [type]: e.target.checked },
-                      }))
-                    }
-                    data-testid={`na-channel-${type}`}
-                  />
-                  <span>{CHANNEL_LABELS[type]}</span>
-                </label>
-                {PINNABLE[type]?.map(field => (
-                  <div key={field} className="na-channel-pin">
-                    <span className="na-channel-pin-label">{field}</span>
-                    <Form.Control
-                      size="sm"
-                      value={
-                        channelDraft.pinned[type]?.[field] ??
-                        state.channels?.pinned[type]?.[field] ??
-                        ''
-                      }
-                      onChange={e =>
-                        setChannelDraft(d => ({
-                          ...d,
-                          pinned: {
-                            ...d.pinned,
-                            [type]: {
-                              ...(d.pinned[type] || {}),
-                              [field]: e.target.value,
-                            },
-                          },
-                        }))
-                      }
-                      placeholder={field === 'host' ? 'e.g. gotify.example.org' : ''}
-                      data-testid={`na-channel-pin-${type}-${field}`}
-                    />
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* 2 — dispatch config */}
-      <div className="na-section">
-        <div className="na-section-header">
-          <span className="na-section-main">
-            <span className="na-badge">2</span>
             Dispatch
           </span>
         </div>
         <div className="na-section-desc">
-          Bridge: {state.dispatch.appriseConfigured ? <span className="text-success">apprise active</span> : <span className="text-muted">not configured (email + browser push run locally)</span>} · minimum debounce{' '}
-          {delayLabel(state.dispatch.baseDelayMs)} (environment configured).
+          Email + browser popups, delivered by the web process (SMTP / Web
+          Push) · minimum debounce {delayLabel(state.dispatch.baseDelayMs)}
+          (environment configured).
         </div>
         <div className="na-section-body">
           <div className="na-row">
@@ -370,7 +191,7 @@ function NotificationsAdminPage() {
               <Form.Control
                 value={testUrl}
                 onChange={e => setTestUrl(e.target.value)}
-                placeholder="or an Apprise URL: tg://…, ntfy://…, discord://…"
+                placeholder="or a channel URL: mailto://…, webpush://…"
                 data-testid="na-test-url"
               />
               <OLFormText marginless>
@@ -390,11 +211,11 @@ function NotificationsAdminPage() {
         </div>
       </div>
 
-      {/* 3 — queue */}
+      {/* 2 — queue */}
       <div className="na-section">
         <div className="na-section-header">
           <span className="na-section-main">
-            <span className="na-badge">3</span>
+            <span className="na-badge">2</span>
             Queue
           </span>
           <span className="na-queue-actions">

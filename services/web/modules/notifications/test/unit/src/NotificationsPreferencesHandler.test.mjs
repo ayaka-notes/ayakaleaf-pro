@@ -246,12 +246,12 @@ describe('NotificationsPreferencesHandler', function () {
       events: defaultEvents(),
     })
 
-    // a per-user Apprise channel URL round-trips (and empty string -> null)
+    // a legacy mailto:// channel URL round-trips (and empty string -> null)
     const withUrl = await ctx.Handler.promises.saveGlobalPreferences('user-1', {
       muteAllNotifications: false,
-      notificationUrl: ' tg://bot-token/chat-id ',
+      notificationUrl: ' mailto://jane@example.com ',
     })
-    expect(withUrl.notificationUrl).toBe('tg://bot-token/chat-id')
+    expect(withUrl.notificationUrl).toBe('mailto://jane@example.com')
     const cleared = await ctx.Handler.promises.saveGlobalPreferences('user-1', {
       muteAllNotifications: false,
       notificationUrl: '   ',

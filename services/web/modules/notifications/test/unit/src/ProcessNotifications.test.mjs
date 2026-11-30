@@ -19,7 +19,7 @@ describe('ProcessNotifications', function () {
       deleteOne: vi.fn().mockResolvedValue(undefined),
       updateOne: vi.fn().mockResolvedValue(undefined),
     }
-    ctx.sendAppriseNotification = vi.fn().mockResolvedValue({ status: 1, success: 1 })
+    ctx.sendNotification = vi.fn().mockResolvedValue({ status: 1, success: 1 })
     ctx.getUser = vi.fn().mockResolvedValue({ email: 'user@example.com' })
 
     vi.doMock(
@@ -40,10 +40,9 @@ describe('ProcessNotifications', function () {
     }))
 
     vi.doMock(
-      '../../../app/src/AppriseDispatcher.mjs',
+      '../../../app/src/NotificationDispatcher.mjs',
       () => ({
-        sendAppriseNotification: ctx.sendAppriseNotification,
-        APPRISDE_API_URL: 'http://apprise.test:8001',
+        sendNotification: ctx.sendNotification,
       })
     )
 
@@ -126,7 +125,7 @@ describe('ProcessNotifications', function () {
     await ctx.ProcessNotifications.processNotifications()
 
     expect(ctx.getUser).toHaveBeenCalledWith('user-1', { email: 1 })
-    expect(ctx.sendAppriseNotification).toHaveBeenCalledWith(
+    expect(ctx.sendNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'user-1',
         email: 'user@example.com',
@@ -146,7 +145,7 @@ describe('ProcessNotifications', function () {
     ctx.emailNotifications.findOneAndUpdate
       .mockResolvedValueOnce(notification)
       .mockResolvedValue(null)
-    ctx.sendAppriseNotification.mockRejectedValue(new Error('apprise down'))
+    ctx.sendNotification.mockRejectedValue(new Error('smtp down'))
 
     const result = await ctx.ProcessNotifications.processNotifications()
 
@@ -175,7 +174,7 @@ describe('ProcessNotifications', function () {
     ctx.emailNotifications.findOneAndUpdate
       .mockResolvedValueOnce(notification)
       .mockResolvedValue(null)
-    ctx.sendAppriseNotification.mockRejectedValue(new Error('apprise down'))
+    ctx.sendNotification.mockRejectedValue(new Error('smtp down'))
 
     await ctx.ProcessNotifications.processNotifications()
 

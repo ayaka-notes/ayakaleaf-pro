@@ -48,8 +48,9 @@ meta.tc edit (document-updater records timestamp + editor id in redis)
         db.emailNotifications with a clean delivery state)
    → cron (server-ce/cron/notification-email-dispatch.sh, every minute):
        ProcessNotifications.mjs claims due docs in sorted order, resolves the
-       recipient, resolves their Apprise channel (stored URL or the
-       account email) and dispatches through the Apprise REST API
+       recipient, resolves their channels (browser-push subscription if set,
+       plus their account email) and dispatches from the web process:
+       SMTP email + Web Push browser popup
 ```
 
 The two crons are registered in `server-ce/Dockerfile` into
@@ -251,19 +252,23 @@ All other i18n strings already exist upstream in `services/web/locales/en.json`
   its lock/expiry is cleared (stalled-check); if a ghost job shows up in
   `q.getJobCounts().active`, remove it via its redis keys
   (`bull:project-notification:<id>[:lock]`, LREM from `:active`).
-- Dispatch goes through the **Apprise API** (`NOTIFICATIONS_APPRISDE_API_URL`,
-  default `http://127.0.0.1:8001`; in the compose stack the `apprise` container
-  provides it with the stack's SMTP defaults, so `mailto://` works out of the box
-  and `tg://` / `discord://` / `ntfy://` / … URLs work per recipient):
-  - `AppriseDispatcher.mjs` — the REST adapter (POST /notify).
-  - per-recipient channel: global preference `notificationUrl` (set on
-    `/user/notification-preferences` or `/admin/notifications`), fallback
-    `mailto://<account email>`.
-  - the admin page `/admin/notifications` manages dry-run, per-user channels,
-    the queue (retry/clear) and test sends.
-- SMTP must be configured for the mailto channel (compose `.env`
-  `OVERLEAF_EMAIL_SMTP_*`, consumed by the apprise container); the dev stack
+- Dispatch is handled **entirely by the web process** — no external bridge
+  container is required:
+  - `NotificationDispatcher.mjs` — sends the notification on every available
+    channel: SMTP email (`sendDirectEmail`, nodemailer via the web `email`
+    settings) and a Web Push browser popup (`sendBrowserPush`, Node `web-push`)
+    when the recipient has subscribed.
+  - per-recipient channel: the stored browser-push subscription (if any), plus
+    the account email by default (a legacy `mailto://` / `webpush://`
+    `notificationUrl` preference is honored).
+  - the admin page `/admin/notifications` manages dry-run, per-user channel
+    overrides, the queue (retry/clear) and test sends.
+- SMTP must be configured for the email channel (compose `.env`
+  `OVERLEAF_EMAIL_SMTP_*`); the dev stack
   uses `smtp.uni-bremen.de:465` (secure) as the uni mail gateway.
+- Browser push (Web Push) needs no extra setup: VAPID keys are generated
+  once and persisted in `notificationSettings`; the service worker is served
+  at `/sw.js`.
 - SaaS deployments: do nothing — the upstream QueueWorkers owns the queue
   there; the module consumer is a no-op when saas is on.
 - **Modules promisify trap (regression found in production):** web's

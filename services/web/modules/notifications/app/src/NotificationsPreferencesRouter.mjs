@@ -72,12 +72,6 @@ function apply(webRouter, privateApiRouter, publicApiRouter) {
     NotificationsPreferencesController.saveChannelConfiguration
   )
 
-  webRouter.post(
-    '/user/notification-preferences/test-channel',
-    auth,
-    NotificationsPreferencesController.sendTestChannel
-  )
-
   // Browser push (Web Push / VAPID)
   webRouter.post(
     '/user/notification-preferences/subscribe',

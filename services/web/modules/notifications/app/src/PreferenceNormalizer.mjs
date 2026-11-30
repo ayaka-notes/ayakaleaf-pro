@@ -58,8 +58,10 @@ export function normalizeGlobalEvents(events) {
 }
 
 /**
- * The recipient's Apprise channel URL (mailto://, tg://, discord://, ntfy://,
- * …). `null` = not set; dispatch then falls back to the account email.
+ * The recipient's channel URL preference (legacy, optional): only
+ * `mailto://` (an alternate email address) and `webpush://` (a stored
+ * browser subscription) are honored at dispatch time. `null` = not set;
+ * dispatch then uses the account email (+ the stored push subscription).
  */
 export const NOTIFICATION_URL_MAX_LENGTH = 2000
 

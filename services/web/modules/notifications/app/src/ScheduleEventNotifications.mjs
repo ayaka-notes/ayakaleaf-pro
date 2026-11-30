@@ -20,7 +20,7 @@
  *      off (global `events.<key>`),
  *   3. coalesces: one queue doc per (recipient, project?, eventKey) via
  *      upsert, refreshing the schedule + context,
- *   4. leaves delivery to ProcessNotifications (Apprise / direct SMTP).
+ *   4. leaves delivery to ProcessNotifications (email / browser push).
  *
  * Coalescing key:
  *   - project events: (recipient_id, project_id, emailType=eventKey)

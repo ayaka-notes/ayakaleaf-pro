@@ -1,7 +1,7 @@
 // Service worker for browser push notifications (Web Push / VAPID).
 //
-// - `push`: decode the Apprise container's payload (JSON: {title, body,
-//   url}) and show a notification. Clicking opens the URL.
+// - `push`: decode the web process's payload (JSON: {title, body, url})
+//   and show a notification. Clicking opens the URL.
 // - `notificationclick`: focus the open tab or open a new one.
 // - `notificationclick` on an expired subscription: the dispatch side
 //   (Overleaf) treats a 404 from the push service as "subscription gone"
@@ -12,7 +12,7 @@ self.addEventListener('push', event => {
   try {
     data = event.data ? event.data.json() : {}
   } catch {
-    // Apprise sends JSON; a string payload (older setups) is the title.
+    // The dispatcher (Node web-push) sends JSON; a string payload is the title.
     data = { title: 'Overleaf', body: event.data ? event.data.text() : '' }
   }
 

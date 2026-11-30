@@ -2,60 +2,38 @@
 /**
  * Notification dispatch.
  *
- * Channels are selected by a URL (built from the user's structured channel
- * settings or a legacy raw URL):
+ * Two channels, both delivered by the web process itself — no external
+ * dispatch container is needed:
  *
- *   mailto://jane@example.com   email
+ *   mailto://jane@example.com   email (SMTP, this process)
  *   webpush://<b64url(sub)>     browser push (Web Push / VAPID)
- *   tg://…, discord://…, ntfy://…   third-party channels
  *
- * Transport:
- *   - Browser push is ALWAYS sent by this process (Node `web-push`), so it
- *     works without the Apprise container. Overleaf owns the VAPID keys
- *     (generated once, stored in `notificationSettings`).
- *   - Email prefers the Apprise container (its SMTP defaults come from the
- *     compose env), but falls back to this process's own SMTP transport
- *     (nodemailer via EmailSender) when Apprise is not configured or is
- *     unreachable — small installations do not need the container.
- *   - Every other channel requires Apprise; without it we fail with a
- *     clear error (those channels are meaningless without the API).
+ * - Email goes out through this process's own SMTP transport (nodemailer,
+ *   configured by the web `email` settings).
+ * - Browser push is always sent by this process (Node `web-push`).
+ *   Overleaf owns the VAPID keys (generated once, stored in
+ *   `notificationSettings`).
  *
- * Recipient URL resolution:
- *   1. the user's ACTIVE channel (structured values from
- *      /user/notification-preferences, built via the ChannelCatalog),
- *   2. the legacy raw `notificationUrl` preference, if set,
- *   3. fallback: mailto://<user email>.
+ * Delivery is additive: a recipient gets an EMAIL (their account email,
+ * or a legacy mailto:// override) and, if they subscribed, a BROWSER
+ * POPUP on top. A notification fails (queue retry) only when no channel
+ * can be delivered at all.
  */
 
 import logger from '@overleaf/logger'
 import { db, ObjectId, connectionPromise } from '../../../../app/src/infrastructure/mongodb.mjs'
 
-/**
- * Apprise API base URL (read lazily so tests and runtime config can
- * change it). Empty = Apprise not configured (small installation:
- * email + browser push run inside this process).
- */
-function appriseApiUrl() {
-  return (process.env.NOTIFICATIONS_APPRISDE_API_URL || '').replace(/\/+$/, '')
-}
-
-export function appriseConfigured() {
-  return appriseApiUrl() !== ''
-}
-
-function requestTimeoutMs() {
-  return Number(process.env.NOTIFICATIONS_APPRISDE_TIMEOUT_MS) || 60000
-}
-
 const SETTINGS_ID = 'global'
 
 /**
- * Resolve the channel URL for a recipient.
+ * Resolve the delivery channels for a recipient.
  * @param {string|null} userId
  * @param {string|null} email
- * @returns {Promise<string|null>}
+ * @returns {Promise<{emailAddress:string|null, pushUrl:string|null}>}
  */
-export async function resolveRecipientUrl(userId, email) {
+export async function resolveRecipientChannels(userId, email) {
+  const result = { emailAddress: email || null, pushUrl: null }
+
   if (userId) {
     try {
       const doc = await db.notificationsPreferences.findOne(
@@ -63,39 +41,31 @@ export async function resolveRecipientUrl(userId, email) {
         { projection: { _id: 0 } }
       )
 
-      // 1. active channel (structured, built into a channel URL)
-      const active = doc?.activeChannel
-      if (active && doc?.channels?.[active]) {
-        try {
-          const { buildChannelUrl } = await import('./ChannelCatalog.mjs')
-          const url = buildChannelUrl(
-            active,
-            doc.channels[active],
-            doc?.pinned || {}
-          )
-          if (url) return url
-        } catch (err) {
-          logger.warn(
-            { err, userId, active },
-            'active channel could not be built — falling back'
-          )
-        }
+      // Stored browser-push subscription (additive channel).
+      const sub = doc?.channels?.browserPush?.subscription
+      if (sub && typeof sub === 'object' && sub.endpoint && sub.keys) {
+        result.pushUrl = `webpush://${Buffer.from(JSON.stringify(sub)).toString('base64url')}`
       }
 
-      // 2. legacy raw URL
-      if (doc && typeof doc.notificationUrl === 'string' && doc.notificationUrl.trim()) {
-        return doc.notificationUrl.trim()
+      // Legacy raw URL preference: mailto:// overrides the email address,
+      // webpush:// overrides the stored subscription. Other schemes are
+      // ignored (third-party channels were removed).
+      if (typeof doc?.notificationUrl === 'string' && doc.notificationUrl.trim()) {
+        const url = doc.notificationUrl.trim()
+        const scheme = url.split(':')[0].toLowerCase()
+        if (scheme === 'mailto') {
+          const addr = url.replace(/^mailto:\/\//, '')
+          if (addr) result.emailAddress = addr
+        } else if (scheme === 'webpush') {
+          result.pushUrl = url
+        }
       }
     } catch (err) {
       logger.warn({ err, userId }, 'could not load notification channel preferences')
     }
   }
 
-  if (email) {
-    return `mailto://${email}`
-  }
-
-  return null
+  return result
 }
 
 // ─── VAPID keys (browser push) — owned by this process ─────────────────────
@@ -200,8 +170,6 @@ export async function sendBrowserPush(webPushUrl, { title, body, url = null }) {
 /**
  * Send one notification email using this process's own SMTP transport
  * (nodemailer, configured by the web `email` settings).
- * This is the fallback for small installations without the Apprise
- * container — and the safety net when Apprise is down.
  *
  * Uses a dedicated transport because the global EmailSender may have
  * incorrect TLS settings (e.g. secure=false on port 465).
@@ -229,7 +197,7 @@ function getDirectTransport() {
       logger: false,
     }
     if (!smtp.host) {
-      throw new Error('no SMTP host configured for direct email fallback')
+      throw new Error('no SMTP host configured for email notifications')
     }
     _directTransport = nodemailer.createTransport(smtp)
     return _directTransport
@@ -256,52 +224,18 @@ export async function sendDirectEmail(recipientEmail, { title, body, url = null 
   return { via: 'direct-smtp' }
 }
 
-// ─── Apprise (third-party channels + optional email) ───────────────────────
-
-async function sendViaApprise(targetUrl, { title, body, format }) {
-  let response
-  try {
-    response = await fetch(`${appriseApiUrl()}/notify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: targetUrl, title, body, format }),
-      signal: AbortSignal.timeout(requestTimeoutMs()),
-    })
-  } catch (err) {
-    throw new Error(`apprise API unreachable at ${appriseApiUrl()}: ${err?.message || err}`)
-  }
-
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) {
-    throw new Error(`apprise API responded ${response.status}`)
-  }
-  if (data.status !== 1) {
-    const detail = Array.isArray(data.messages) ? data.messages.join('; ') : data.message
-    throw new Error(detail || 'apprise reported a dispatch failure')
-  }
-
-  logger.info(
-    { scheme: String(targetUrl).split(':')[0] },
-    'notification dispatched via apprise'
-  )
-  return data
-}
-
 /**
- * Send one notification on the recipient's channel.
+ * Send one notification to the recipient on every available channel
+ * (email, and a browser popup if the user subscribed).
  *
- * Transport selection:
- *   - `webpush://`  → always this process (Node web-push)
- *   - `mailto://`   → Apprise if configured, otherwise (or on failure)
- *                     direct SMTP from this process
- *   - anything else → Apprise (required)
- *
- * Throws on any dispatch failure (the queue processor then applies its
- * backoff / dead-letter logic).
+ * A dispatch failure on one channel does not hide success on the other
+ * (e.g. an expired push subscription does not block the email). The
+ * function only throws when no channel could be delivered at all — the
+ * queue processor then applies its backoff / dead-letter logic.
  *
  * @param {{title:string, body:string, format?:string, userId?:string|null, email?:string|null, url?:string|null}} task
  */
-export async function sendAppriseNotification({
+export async function sendNotification({
   title,
   body,
   format = 'markdown',
@@ -311,48 +245,68 @@ export async function sendAppriseNotification({
 }) {
   await connectionPromise
 
-  const target = url || (await resolveRecipientUrl(userId, email))
-  if (!target) {
+  // Explicit target override (test endpoints, admin): single channel.
+  if (url) {
+    const scheme = String(url).split(':')[0].toLowerCase()
+    if (scheme === 'webpush') {
+      return sendBrowserPush(url, { title, body, url: null })
+    }
+    if (scheme === 'mailto') {
+      const recipientEmail = url.replace(/^mailto:\/\//, '')
+      if (!recipientEmail) {
+        throw new Error('could not determine recipient email from mailto URL')
+      }
+      return sendDirectEmail(recipientEmail, { title, body, url: null })
+    }
     throw new Error(
-      'no notification channel for recipient (no email and no notificationUrl preference)'
+      `unsupported notification channel "${scheme}://" (only email and ` +
+        'browser push are supported in this setup)'
     )
   }
 
-  const scheme = String(target).split(':')[0].toLowerCase()
-  const context = { title, body, format, userId, email, url: target }
-
-  // Browser push: always handled here (no Apprise needed).
-  if (scheme === 'webpush') {
-    return sendBrowserPush(target, { title, body, url: null })
+  const { emailAddress, pushUrl } = await resolveRecipientChannels(userId, email)
+  if (!emailAddress && !pushUrl) {
+    throw new Error(
+      'no notification channel for recipient (no email and no stored push subscription)'
+    )
   }
 
-  // Third-party channels require Apprise.
-  if (scheme !== 'mailto') {
-    if (!appriseConfigured()) {
-      throw new Error(
-        `the "${scheme}" channel requires the Apprise container (NOTIFICATIONS_APPRISDE_API_URL is not set)`
+  const attempts = []
+  if (emailAddress) {
+    attempts.push(
+      sendDirectEmail(emailAddress, { title, body, url: null }).then(
+        v => ({ channel: 'email', ...v }),
+        err => ({ channel: 'email', error: err })
       )
-    }
-    return sendViaApprise(target, { title, body, format })
+    )
   }
-
-  // Email: prefer Apprise, fall back to this process's own SMTP.
-  if (appriseConfigured()) {
-    try {
-      return await sendViaApprise(target, { title, body, format })
-    } catch (err) {
-      logger.warn(
-        { err, target },
-        'apprise email dispatch failed — falling back to direct SMTP'
+  if (pushUrl) {
+    attempts.push(
+      sendBrowserPush(pushUrl, { title, body, url: null }).then(
+        v => ({ channel: 'browser-push', ...v }),
+        err => ({ channel: 'browser-push', error: err })
       )
-    }
-  } else {
-    logger.debug('apprise not configured — sending email via direct SMTP')
+    )
   }
 
-  const recipientEmail = target.replace(/^mailto:\/\//, '')
-  if (!recipientEmail) {
-    throw new Error('could not determine recipient email from mailto URL')
+  const results = await Promise.all(attempts)
+  const failures = results.filter(r => r.error)
+  const ok = results.filter(r => !r.error)
+
+  for (const f of failures) {
+    logger.warn(
+      { err: f.error?.message || String(f.error), channel: f.channel },
+      'notification channel dispatch failed'
+    )
   }
-  return sendDirectEmail(recipientEmail, context)
+  if (ok.length === 0) {
+    throw failures[0].error || new Error('all notification channels failed')
+  }
+  if (failures.length > 0) {
+    logger.warn(
+      { channels: ok.map(o => o.channel) },
+      'notification delivered on some channels only'
+    )
+  }
+  return { via: ok.map(o => o.channel) }
 }

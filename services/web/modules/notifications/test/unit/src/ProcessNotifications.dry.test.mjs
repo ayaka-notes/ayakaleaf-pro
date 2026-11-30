@@ -46,10 +46,9 @@ describe('ProcessNotifications (dry run)', function () {
     }))
 
     vi.doMock(
-      '../../../app/src/AppriseDispatcher.mjs',
+      '../../../app/src/NotificationDispatcher.mjs',
       () => ({
-        sendAppriseNotification: ctx.sendEmail,
-        APPRISDE_API_URL: 'http://apprise.test:8001',
+        sendNotification: ctx.sendEmail,
       })
     )
 

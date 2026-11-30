@@ -52,7 +52,7 @@ export default {
       AdminUserController.clearSessions
     )
 
-    // Notification dispatch management (Apprise)
+    // Notification dispatch management (email + browser push, web process)
     webRouter.get('/admin/notifications',
       admin,
       NotificationAdminController.notificationsAdminPage
@@ -80,10 +80,6 @@ export default {
     webRouter.post('/admin/notifications/queue/clear',
       admin,
       NotificationAdminController.queueClear
-    )
-    webRouter.post('/admin/notifications/channels',
-      admin,
-      NotificationAdminController.saveChannels
     )
 
     // what happens to an account

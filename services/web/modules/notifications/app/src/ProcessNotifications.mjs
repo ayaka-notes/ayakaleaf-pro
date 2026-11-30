@@ -21,10 +21,10 @@
 import logger from '@overleaf/logger'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import { db, connectionPromise } from '../../../../app/src/infrastructure/mongodb.mjs'
-import { sendAppriseNotification } from './AppriseDispatcher.mjs'
+import { sendNotification } from './NotificationDispatcher.mjs'
 
-// Dispatch goes through the Apprise API (100+ channels; SMTP mail by
-// default). See AppriseDispatcher.mjs.
+// Dispatch is handled by the web process itself: SMTP email + browser
+// push (Web Push). See NotificationDispatcher.mjs.
 const BASE_URL = (process.env.BASE_URL || '').replace(/\/+$/, '')
 
 function _notificationPayload(notification) {
@@ -280,9 +280,9 @@ export async function processNotifications() {
         notification.opts?.toUserId ||
         null
 
-      // Resolve the recipient email for the mailto:// fallback channel
-      // (a stored notificationUrl preference takes precedence and needs
-      // no email at all). Legacy docs carry the address in opts.to.
+      // Resolve the recipient email (email is always attempted when
+      // available; a stored browser-push subscription is delivered on top
+      // of it). Legacy docs carry the address in opts.to.
       let email = notification.opts?.to || null
       if (!email && toUserId) {
         const user = await UserGetter.promises.getUser(toUserId, {
@@ -309,7 +309,7 @@ export async function processNotifications() {
       }
 
       const { title, body } = _notificationPayload(notification)
-      await sendAppriseNotification({
+      await sendNotification({
         title,
         body,
         userId: toUserId,

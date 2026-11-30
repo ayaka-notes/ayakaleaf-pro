@@ -4,7 +4,7 @@ set -eu
 
 echo "-----------------------------------------------"
 echo "Dispatching scheduled notifications"
-echo "(emailNotifications -> Apprise API)"
+echo "(emailNotifications -> SMTP + browser push)"
 echo "-----------------------------------------------"
 date
 

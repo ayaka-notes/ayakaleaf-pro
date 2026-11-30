@@ -3,7 +3,6 @@ import NotificationsAdminPage from '../../js/notifications-admin/components/noti
 describe('Notifications admin page', () => {
   const sampleState = {
     dispatch: {
-      apiUrl: 'http://apprise:8001',
       dryRun: false,
       baseDelayMs: 120000,
     },
@@ -39,13 +38,13 @@ describe('Notifications admin page', () => {
     ).as('dryRun')
   })
 
-  it('renders the three numbered sections', function () {
+  it('renders the numbered sections', function () {
     cy.mount(<NotificationsAdminPage />)
 
     cy.get('.na-header').contains('Notifications')
-    cy.get('.na-section').should('have.length', 3)
+    cy.get('.na-section').should('have.length', 2)
     cy.get('.na-badge').first().contains('1')
-    cy.get('.na-badge').last().contains('3')
+    cy.get('.na-badge').last().contains('2')
     cy.get('.na-header-desc').should('exist')
   })
 
