@@ -82,6 +82,12 @@ data: `/var/lib/overleaf/prometheus`, 30 d retention). The admin UI
 therefore needs **no external Prometheus, no exporters, no sensors** — the
 probes, the history store and the query API all live in the one container.
 
+> Caveats: the TSDB assumes a **single container per data volume** (two
+> Prometheus instances on the same volume would corrupt it). The service
+> logs to container stdout — if you don't cap docker logs
+> (`--log-opt max-size`/`max-file`), long-running deployments should set
+> them, as the stream is not covered by the app's logrotate.
+
 The API maps each UI stat to the matching `overleaf_instance_*` series
 (`query_range`/`query`) and **falls back to the local `instanceStats`
 collection automatically** when Prometheus is unavailable, so the module

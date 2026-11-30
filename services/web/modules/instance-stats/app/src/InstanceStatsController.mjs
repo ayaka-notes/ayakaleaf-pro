@@ -52,16 +52,28 @@ const FAST_METRICS = [
  */
 const PERIOD_10MIN = 600
 
-/** Inject the configured job label into a promql expression.
- * The job value is admin-controlled env input; validate it to a safe label
- * charset so it can never break (or inject into) the expression. */
-function withJob(expr) {
+/** The configured job label must be a safe label charset; if it is set but
+ * unsafe we must NOT query without it (a shared Prometheus could return
+ * another stack's same-named series) — callers fall back to the collection. */
+function promJob() {
   const job = Settings.instanceStats?.prometheusJob
-  if (!job) return expr
+  if (!job) return ''
   if (!/^[A-Za-z0-9._-]+$/.test(job)) {
-    logger.warn({ job }, 'INSTANCE_STATS_PROMETHEUS_JOB rejected (unsafe charset); ignoring')
-    return expr
+    logger.warn(
+      { job: job.slice(0, 40) + '…' },
+      'INSTANCE_STATS_PROMETHEUS_JOB has an unsafe charset; Prometheus source disabled for safety'
+    )
+    return null
   }
+  return job
+}
+
+/** Inject the configured job label into a promql expression.
+ * Returns null when a job is configured but unsafe (caller falls back). */
+function withJob(expr) {
+  const job = promJob()
+  if (job === null) return null
+  if (!job) return expr
   if (/\{/.test(expr)) return expr.replace(/\{/, `{job="${job}",`)
   return `${expr}{job="${job}"}`
 }
@@ -196,7 +208,9 @@ async function seriesFromPrometheus(metric, window) {
   try {
     const seriesArrays = []
     for (const rawExpr of mapping.exprs) {
-      const s = await promQueryRange(baseUrl, withJob(rawExpr), start, end, step)
+      const e = withJob(rawExpr)
+      if (e === null) return null
+      const s = await promQueryRange(baseUrl, e, start, end, step)
       if (!s) return null
       seriesArrays.push(s)
     }
@@ -307,7 +321,7 @@ async function current(req, res, next) {
   const baseUrl = Settings.instanceStats?.prometheusUrl
 
   // Prefer Prometheus instant queries when configured
-  if (baseUrl) {
+  if (baseUrl && promJob() !== null) {
     try {
       const values = {}
       let asAt = null

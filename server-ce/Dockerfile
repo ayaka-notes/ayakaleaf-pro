@@ -78,9 +78,13 @@ RUN chmod 600 /etc/cron.d/crontab-instance-stats
 # back to its own cron collectors when Prometheus is unavailable, so this is
 # purely a history-resolution upgrade, not a dependency.
 ARG PROMETHEUS_VERSION=3.4.1
+# Integrity of the release tarball (Prometheus publishes no .sha256 sidecar,
+# so the checksum is committed here; recompute with: curl -fsSL <url> | sha256sum)
+ARG PROMETHEUS_SHA256=09203151c132f36b004615de1a3dea22117ad17e6d7a59962e34f3abf328f312
 RUN set -eux; \
     curl -fsSL -o /tmp/prometheus.tar.gz \
       "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz"; \
+    echo "${PROMETHEUS_SHA256}  /tmp/prometheus.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/prometheus.tar.gz -C /tmp; \
     install -o root -g root -m 755 \
       /tmp/prometheus-${PROMETHEUS_VERSION}.linux-amd64/prometheus /usr/local/bin/prometheus; \
