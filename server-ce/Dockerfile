@@ -71,6 +71,26 @@ RUN chmod 600 /etc/cron.d/crontab-deletion
 ADD server-ce/config/crontab-instance-stats /etc/cron.d/crontab-instance-stats
 RUN chmod 600 /etc/cron.d/crontab-instance-stats
 
+# In-container Prometheus for instance statistics (optional but default-on)
+# ---------------------------------------------------------------------------
+# The web process exposes the probes on /metrics; this TSDB keeps the chart
+# history and serves the local query API the admin UI uses. The app falls
+# back to its own cron collectors when Prometheus is unavailable, so this is
+# purely a history-resolution upgrade, not a dependency.
+ARG PROMETHEUS_VERSION=3.4.1
+RUN set -eux; \
+    curl -fsSL -o /tmp/prometheus.tar.gz \
+      "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz"; \
+    tar -xzf /tmp/prometheus.tar.gz -C /tmp; \
+    install -o root -g root -m 755 \
+      /tmp/prometheus-${PROMETHEUS_VERSION}.linux-amd64/prometheus /usr/local/bin/prometheus; \
+    install -o root -g root -m 755 \
+      /tmp/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool /usr/local/bin/promtool; \
+    rm -rf /tmp/prometheus.tar.gz /tmp/prometheus-${PROMETHEUS_VERSION}.linux-amd64
+ADD server-ce/config/instance-stats/prometheus.yml /etc/instance-stats/prometheus.yml
+ADD server-ce/config/instance-stats/service-run /etc/service/instance-stats-prometheus/run
+RUN chmod 755 /etc/service/instance-stats-prometheus/run
+
 # Copy Phusion Image startup and shutdown scripts to their locations
 # ------------------------------------------------------------------
 COPY server-ce/init_scripts/ /etc/my_init.d/

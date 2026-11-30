@@ -73,27 +73,34 @@ in-process deltas between scrapes. Any standard Prometheus only needs:
     - targets: ['overleaf:3000']   # container name on the shared docker network
 ```
 
-**2. The charts can read from Prometheus.** Set `INSTANCE_STATS_PROMETHEUS_URL`
-(e.g. `http://prometheus:9090`, reachable from the overleaf container) and,
-when the same metric names are scraped from multiple stacks, pin the job
-with `INSTANCE_STATS_PROMETHEUS_JOB` (injected into every promql matcher).
-The API then maps each UI stat to the matching `overleaf_instance_*`
-series (`query_range`/`query`) and falls back to the local `instanceStats`
-collection automatically when Prometheus is unavailable. The "current
-values" panel uses instant queries and polls every 10 s while the System
-tab is visible (plus a manual Refresh button).
+**2. Chart history comes from a Prometheus TSDB — by default the one
+shipped *inside the overleaf container*.** The image installs a pinned
+Prometheus binary and runs it as a supervised runit service
+(`instance-stats-prometheus`) on `127.0.0.1:9090`, scraping the app's own
+probes at `127.0.0.1:3000` (config: `/etc/instance-stats/prometheus.yml`,
+data: `/var/lib/overleaf/prometheus`, 30 d retention). The admin UI
+therefore needs **no external Prometheus, no exporters, no sensors** — the
+probes, the history store and the query API all live in the one container.
 
-Retention/history then come from the Prometheus TSDB instead of the local
-collection. Example live wiring (compose):
+The API maps each UI stat to the matching `overleaf_instance_*` series
+(`query_range`/`query`) and **falls back to the local `instanceStats`
+collection automatically** when Prometheus is unavailable, so the module
+stays fully functional even if the service is stopped or stripped from a
+custom image. The "current values" panel uses instant queries and polls
+every 10 s while the System tab is visible (plus manual Refresh buttons).
+
+Pointing the charts at a *shared/external* Prometheus instead (e.g. for
+longer retention or alerting): set `INSTANCE_STATS_PROMETHEUS_URL`
+(reachable from the overleaf container) and, when the same metric names
+are scraped from multiple stacks, `INSTANCE_STATS_PROMETHEUS_JOB` (injected
+into every promql matcher). Set `INSTANCE_STATS_PROMETHEUS_URL=""` to
+disable Prometheus entirely and use the local collection as the history
+source. Minimal compose (default = fully self-contained, in-container
+Prometheus):
 
 ```yaml
 environment:
   INSTANCE_STATS_ENABLED: "true"
-  INSTANCE_STATS_PROMETHEUS_URL: "http://prometheus:9090"
-  INSTANCE_STATS_PROMETHEUS_JOB: "overleaf-live"
-networks:
-  my-network:
-    aliases: [overleaf-live]   # stable scrape name for Prometheus
 ```
 
 Not covered: compile counts (this build does not persist compile timestamps

@@ -1315,12 +1315,14 @@ module.exports = {
     // Retention for the 10-minute system metrics
     fastRetentionDays:
       parseInt(process.env.INSTANCE_STATS_FAST_RETENTION_DAYS, 10) || 14,
-    // Optional Prometheus data source for the charts (base URL, e.g.
-    // http://prometheus:9090). When set and reachable, series/current are
-    // served from Prometheus; otherwise the module's own collection is used.
-    prometheusUrl: process.env.INSTANCE_STATS_PROMETHEUS_URL || '',
+    // Optional Prometheus data source for the charts. Defaults to the
+    // in-container Prometheus instance (shipped in the image, loopback only);
+    // set to '' to force the local-collection source. The API falls back to
+    // the module's own collection automatically when Prometheus is down.
+    prometheusUrl: process.env.INSTANCE_STATS_PROMETHEUS_URL || 'http://127.0.0.1:9090',
     // Optional job label filter applied to all queries (avoids matching
-    // same-named metrics scraped from other stacks).
+    // same-named metrics scraped from other stacks). Only needed with an
+    // external/shared Prometheus.
     prometheusJob: process.env.INSTANCE_STATS_PROMETHEUS_JOB || '',
     userSegmentation: {
       enabled:
