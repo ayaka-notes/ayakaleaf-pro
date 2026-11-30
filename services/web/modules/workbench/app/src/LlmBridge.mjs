@@ -26,8 +26,13 @@ import { isConfigured } from './WorkbenchAiClient.mjs'
  * dedicated 'vision' slot (Select Model → Attachments): its fallback chain is
  * vision override → chat override → shared default. resolveModelLane only
  * knows override → default, so the vision → chat hop resolves here.
+ *
+ * overleaf-lab (composer model picker): `modelRef` is an EXPLICIT model
+ * choice (llm-module ref: 'u:<rowId>:<model>' or a site model id) that wins
+ * over the per-task slot; the llm resolver enforces the row's model
+ * allowlist / the admin allowlist for the user.
  */
-export async function resolveWorkbenchLane(userId, task = 'chat') {
+export async function resolveWorkbenchLane(userId, task = 'chat', modelRef = '') {
   if (!userId) return null
   // The operator's explicit workbench gateway always wins when present;
   // keep the exact legacy behavior for it (pdf/image model overrides etc.).
@@ -42,7 +47,7 @@ export async function resolveWorkbenchLane(userId, task = 'chat') {
     }
   }
   try {
-    const r = await resolveModelLane(userId, '', effectiveTask)
+    const r = await resolveModelLane(userId, modelRef, effectiveTask)
     return {
       baseURL: r.spec?.baseUrl,
       apiKey: r.spec?.apiKey,

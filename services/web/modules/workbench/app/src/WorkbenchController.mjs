@@ -14,6 +14,7 @@ import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import {
   isConfigured,
   getProvider,
+  gatewayApiMode,
   resolveModel,
   hasPdf,
   hasImage,
@@ -83,6 +84,29 @@ function hasValidAttachments(messages) {
 async function chat(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
 
+  // overleaf-lab (composer model picker): explicit per-conversation choices.
+  // modelSelection is a llm-module model ref ('u:<rowId>:<model>' for a BYO
+  // row, or a site model id) that WINS over the per-task slot; the llm lane
+  // resolver enforces the row's model allowlist (user rows) and the admin
+  // allowlist (site lane), so an unknown model resolves to nothing.
+  // reasoningEffort is forwarded per gateway protocol (see providerOptions).
+  const modelSelection =
+    typeof req.body?.modelSelection === 'string'
+      ? req.body.modelSelection.trim()
+      : ''
+  if (modelSelection.length > 512 || /[\r\n]/.test(modelSelection)) {
+    return res.status(400).json({ error: 'invalid_request' })
+  }
+  const reasoningEffort = (
+    typeof req.body?.reasoningEffort === 'string' ? req.body.reasoningEffort : ''
+  )
+    .trim()
+    .toLowerCase()
+  const EFFORT_VALUES = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh'])
+  if (reasoningEffort && !EFFORT_VALUES.has(reasoningEffort)) {
+    return res.status(400).json({ error: 'ai_effort_unsupported' })
+  }
+
   // overleaf-lab (2026-11, BYO phase 1): the request may run on the operator
   // gateway (legacy) or on this user's resolved LLM lane (BYO row / site
   // provider) when the operator gateway is not set. Both paths below use the
@@ -91,7 +115,28 @@ async function chat(req, res) {
   // resolve the dedicated 'vision' task slot (Select Model → Attachments),
   // falling back to the chat slot, then the shared default — so "text with
   // Qwen-3.8, PDFs/PNGs with the vision model" is expressible explicitly.
-  const lane = await resolveWorkbenchLane(userId, Array.isArray(req.body?.messages) && hasValidAttachments(req.body.messages) ? 'vision' : 'chat').catch(() => null)
+  // overleaf-lab (composer model picker): an explicit modelSelection is the
+  // per-conversation override and wins over the task slot. It must RESOLVE —
+  // a bad ref must not silently fall back to the operator gateway or the
+  // lane default, so with a selection a failed resolution is a 400.
+  let lane = null
+  let laneError = null
+  try {
+    lane = await resolveWorkbenchLane(
+      userId,
+      Array.isArray(req.body?.messages) && hasValidAttachments(req.body.messages) ? 'vision' : 'chat',
+      modelSelection
+    )
+  } catch (err) {
+    laneError = err
+  }
+  if (modelSelection && !lane) {
+    logger.warn(
+      { userId, modelSelection, err: laneError?.message },
+      'workbench chat: selected model did not resolve to a lane'
+    )
+    return res.status(400).json({ error: 'ai_model_unavailable' })
+  }
 
   if (!isConfigured() && !lane) {
     logger.warn(
@@ -306,6 +351,23 @@ async function chat(req, res) {
 
   const resolvedModel = resolveModel(history, lane)
 
+  // overleaf-lab (composer model picker): forward the reasoning effort on the
+  // gateway's protocol — Responses API: openai.reasoningEffort; Chat
+  // Completions (openai-compatible, provider 'workbench'): the SDK sends it
+  // as reasoning_effort in the body. Anthropic lanes take thinking budgets,
+  // not efforts — refuse rather than send an option the gateway rejects.
+  let providerOptions
+  if (reasoningEffort) {
+    if (lane && lane.providerType === 'anthropic') {
+      return res.status(400).json({ error: 'ai_effort_unsupported' })
+    }
+    const laneCfg = lane ? { baseURL: lane.baseURL, apiKey: lane.apiKey } : undefined
+    providerOptions =
+      gatewayApiMode(laneCfg) === 'responses'
+        ? { openai: { reasoningEffort } }
+        : { workbench: { reasoningEffort } }
+  }
+
   try {
     const result = streamText({
       model: wrapLanguageModel({
@@ -317,6 +379,7 @@ async function chat(req, res) {
       system,
       messages: modelMessages,
       tools,
+      providerOptions,
       // Finish the current step for its usage report, but stop after a disconnect.
       stopWhen: [toolCallLimit.exhausted, () => res.destroyed],
       onStepFinish: async ({ usage }) => {
@@ -436,8 +499,9 @@ async function chat(req, res) {
 
 export default {
   getAccess: expressify(async (req, res) => {
+    const userId = SessionManager.getLoggedInUserId(req.session)
     res.set('Cache-Control', 'no-store')
-    const access = await getAiAccess(SessionManager.getLoggedInUserId(req.session))
+    const access = await getAiAccess(userId)
     res.json({
       allowed: access.chat,
       errorAssistant: access.errorAssistant,
@@ -450,6 +514,13 @@ export default {
       // overleaf-lab (2026-11-05): the raw capability-derived flag — lets the
       // per-call re-check distinguish "user setting" from "lane text-only".
       textOnly: access.textOnly === true,
+      // overleaf-lab (composer model picker): the composer offers a model +
+      // reasoning-effort picker only when a user/site lane can actually
+      // resolve (the operator gateway, when set, always wins and its single
+      // configured model is what every chat uses — nothing to pick).
+      modelSelection:
+        !isConfigured() &&
+        Boolean(await resolveWorkbenchLane(userId).catch(() => null)),
     })
   }),
   chat,

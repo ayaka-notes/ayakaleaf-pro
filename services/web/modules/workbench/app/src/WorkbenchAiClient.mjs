@@ -63,6 +63,18 @@ function _getProxyFetch() {
  */
 const _providers = new Map()
 
+/** The API the gateway will speak for a call: 'chat' (Chat Completions) or
+ * 'responses' (the OpenAI Responses API) — the same rule getProvider uses, so
+ * call sites can pick the matching providerOptions without building a model. */
+export function gatewayApiMode(cfg = null) {
+  return (
+    cfg?.aiMode === 'responses' ||
+    (cfg == null && Settings.workbenchAi?.apiMode === 'responses')
+      ? 'responses'
+      : 'chat'
+  )
+}
+
 export function getProvider(cfg = null) {
   const baseURL = cfg?.baseURL ?? Settings.workbenchAi?.baseURL
   const apiKey = cfg?.apiKey ?? Settings.workbenchAi?.apiKey
@@ -80,9 +92,7 @@ export function getProvider(cfg = null) {
     // reasoning models such as gpt-6.x would lose their reasoning items.
     // The operator gateway's API mode is AI_API_MODE (Settings.workbenchAi
     // .apiMode); a BYO/site lane opts in per-lane via cfg.aiMode.
-    const useResponses =
-      cfg?.aiMode === 'responses' ||
-      (cfg == null && Settings.workbenchAi?.apiMode === 'responses')
+    const useResponses = gatewayApiMode(cfg) === 'responses'
     _providers.set(
       key,
       useResponses
@@ -178,6 +188,7 @@ export const SYSTEM_PROMPT = DEFAULT_WORKBENCH_SYSTEM_PROMPT
 export default {
   isConfigured,
   getProvider,
+  gatewayApiMode,
   resolveModel,
   getMaxSteps,
   SYSTEM_PROMPT,

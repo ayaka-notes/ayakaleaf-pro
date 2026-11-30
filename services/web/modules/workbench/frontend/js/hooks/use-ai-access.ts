@@ -3,7 +3,7 @@ import { getJSON } from '@/infrastructure/fetch-json'
 import useInstanceFeatures from '@modules/instance-features/frontend/js/use-instance-features'
 
 // Share the permission request across chat and compile-log components.
-type AiAccess = { chat: boolean; errorAssistant: boolean; textExtract: boolean; textOnly: boolean }
+type AiAccess = { chat: boolean; errorAssistant: boolean; textExtract: boolean; textOnly: boolean; modelSelection: boolean }
 let access: Promise<AiAccess> | undefined
 
 function loadAccess(): Promise<AiAccess> {
@@ -18,10 +18,13 @@ function loadAccess(): Promise<AiAccess> {
       // overleaf-lab (2026-11-05): the resolved lane is text-only (server-
       // probed once, cached) — same page-text behavior, no user setting.
       textOnly: data.textOnly === true,
+      // overleaf-lab (composer model picker): true when a user/site lane can
+      // resolve — the composer then offers its model + effort picker.
+      modelSelection: data.modelSelection === true,
     }))
     .catch(() => {
       access = undefined
-      return { chat: false, errorAssistant: false, textExtract: false, textOnly: false }
+      return { chat: false, errorAssistant: false, textExtract: false, textOnly: false, modelSelection: false }
     })
   return access
 }
@@ -64,4 +67,25 @@ export function useTextExtract(): boolean {
   }, [ai])
 
   return ai && on
+}
+
+// overleaf-lab (composer model picker): the composer shows the model +
+// reasoning-effort picker only when the chat can run on a user/site lane
+// (operator gateway configured → its single model is used, nothing to pick).
+export function useModelSelection(): boolean {
+  const { ai } = useInstanceFeatures()
+  const [enabled, setEnabled] = useState(false)
+
+  useEffect(() => {
+    if (!ai) return
+    let active = true
+    loadAccess().then(value => {
+      if (active) setEnabled(value.modelSelection)
+    })
+    return () => {
+      active = false
+    }
+  }, [ai])
+
+  return ai && enabled
 }

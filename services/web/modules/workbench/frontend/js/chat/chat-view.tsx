@@ -21,12 +21,14 @@ import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-
 import useAiConsent from '@/shared/hooks/use-ai-consent'
 import useAbortController from '@/shared/hooks/use-abort-controller'
 import AiPaywallNotification from '@/shared/components/ai-paywall-notification'
-import useAiAccess, { useTextExtract } from '../hooks/use-ai-access'
+import useAiAccess, { useTextExtract, useModelSelection } from '../hooks/use-ai-access'
 import { useProjectActions } from '../hooks/use-project-actions'
 import { TOOLS, type Respond } from '../agent/tools'
 import { AiUnavailableError, QuotaExceededError, ToolBudgetError, ToolRefusal } from '../errors'
 import MessageView, { CONTEXT_OPEN } from './message-view'
 import Composer, { type Draft } from './composer'
+import ModelPicker from './model-picker'
+import { readModelPreference } from './model-preference'
 import StarterPrompts from './starter-prompts'
 import ConsentCard from './consent-card'
 import { AiOffNotice, ChatFailedNotice, ChatNotice, QuotaNotice } from './notices'
@@ -101,6 +103,9 @@ export default function ChatView({
   } = useEditorContext()
   const { hasGivenAiConsent } = useAiConsent()
   const hasAccess = useAiAccess()
+  // overleaf-lab (composer model picker): shown only when a user/site lane can
+  // resolve (operator gateway set → its single configured model is used)
+  const showModelPicker = useModelSelection()
   // overleaf-lab (2026-11): the user’s text-extraction mode — render_pdf_page
   // returns page text instead of a page image so text-only lanes can read it.
   const textExtract = useTextExtract()
@@ -161,6 +166,10 @@ export default function ChatView({
         prepareSendMessagesRequest({ id, messages, trigger, messageId }) {
           const kept = summaryRef.current
           const from = kept ? messages.findIndex(m => m.id === kept.upToMessageId) + 1 : 0
+          // overleaf-lab (composer model picker): the persisted model + effort
+          // choice goes with EVERY request (read at send time, so a change
+          // made between sends applies immediately). '' = the lane default.
+          const pref = readModelPreference()
           return {
             body: {
               id,
@@ -172,6 +181,8 @@ export default function ChatView({
               // overleaf-lab (merge phase 3): let the shared usage ledger group
               // workbench calls per project (same scoping as the llm endpoint).
               projectId: getMeta('ol-project_id'),
+              modelSelection: pref.model || undefined,
+              reasoningEffort: pref.effort || undefined,
             },
           }
         },
@@ -181,6 +192,14 @@ export default function ChatView({
           if (response.status === 403) throw new AiUnavailableError()
           if (response.status === 409) throw new ToolBudgetError()
           if (response.status === 429) throw new QuotaExceededError()
+          // overleaf-lab (composer model picker): surface the server's
+          // selection errors with their codes so onError can explain them.
+          if (response.status === 400) {
+            const data = await response.clone().json().catch(() => null)
+            const code = data && typeof data === 'object' && typeof data.error === 'string' ? data.error : null
+            if (code === 'ai_model_unavailable') throw new Error('ai_model_unavailable')
+            if (code === 'ai_effort_unsupported') throw new Error('ai_effort_unsupported')
+          }
           return response
         },
       }),
@@ -256,6 +275,17 @@ export default function ChatView({
         // Site/operator lane: no vision model is enabled server-side.
         setProblem(
           'No image-capable model is enabled for this chat. Ask your administrator to enable a vision model, or enable “Read images & PDF attachments as text (OCR)” in your LLM settings.'
+        )
+      } else if (error.message === 'ai_model_unavailable') {
+        // Composer picker: the chosen model no longer resolves (the row or
+        // model was removed from LLM settings, or the admin allowlist lost it).
+        setProblem(
+          'The selected model is no longer available in your LLM settings. Reset the model in the composer picker (the psychology icon next to the attach button).'
+        )
+      } else if (error.message === 'ai_effort_unsupported') {
+        // Composer picker: the gateway protocol does not take the effort.
+        setProblem(
+          'This model does not support the selected reasoning effort. Choose a different effort (or Off) in the composer picker.'
         )
       } else {
         debugConsole.error(error)
@@ -439,6 +469,7 @@ export default function ChatView({
         <Composer
           working={status === 'submitted' || status === 'streaming' || toolsRunning > 0}
           selectionNote={selectionNote}
+          slot={showModelPicker ? <ModelPicker /> : undefined}
           onSend={send}
           onStop={stopReply}
           onProblem={message => setProblem(message)}
