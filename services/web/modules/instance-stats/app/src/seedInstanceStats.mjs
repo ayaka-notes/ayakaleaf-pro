@@ -75,13 +75,14 @@ async function main() {
   await mongoose.connectionPromise
 
   const days = Math.max(parseInt(process.env.INSTANCE_STATS_SEED_DAYS || '400', 10), 1)
-  // Default is true so we remove old seeded/real docs unless explicitly disabled.
-  const clear = process.env.INSTANCE_STATS_SEED_CLEAR !== 'false'
+  // Clearing wipes the WHOLE collection (real + seeded history), so it is OFF
+  // by default and must be explicitly opted into.
+  const clear = process.env.INSTANCE_STATS_SEED_CLEAR === 'true'
   const now = new Date()
   const statDefs = getStatDefsForCurrentSegmentation()
 
   if (clear) {
-    logger.info('Clearing existing instanceStats collection before seeding')
+    logger.warn('Clearing existing instanceStats collection before seeding')
     await InstanceStat.deleteMany({})
   }
 

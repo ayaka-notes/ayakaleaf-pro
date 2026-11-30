@@ -52,10 +52,16 @@ const FAST_METRICS = [
  */
 const PERIOD_10MIN = 600
 
-/** Inject the configured job label into a promql expression. */
+/** Inject the configured job label into a promql expression.
+ * The job value is admin-controlled env input; validate it to a safe label
+ * charset so it can never break (or inject into) the expression. */
 function withJob(expr) {
   const job = Settings.instanceStats?.prometheusJob
   if (!job) return expr
+  if (!/^[A-Za-z0-9._-]+$/.test(job)) {
+    logger.warn({ job }, 'INSTANCE_STATS_PROMETHEUS_JOB rejected (unsafe charset); ignoring')
+    return expr
+  }
   if (/\{/.test(expr)) return expr.replace(/\{/, `{job="${job}",`)
   return `${expr}{job="${job}"}`
 }
@@ -204,6 +210,7 @@ async function seriesFromPrometheus(metric, window) {
       const values = lookups.map(m => {
         if (!m.has(day)) return null
         const v = m.get(day)
+        if (v === null || Number.isNaN(v)) return null
         return Math.round(v * scale * 100) / 100
       })
       if (values.every(v => v === null)) continue
@@ -304,18 +311,25 @@ async function current(req, res, next) {
     try {
       const values = {}
       let asAt = null
-      for (const metric of FAST_METRICS) {
-        const mapping = PROMQL[metric]
-        if (!mapping) continue
-        const scale = mapping.scale || 1
-        const slotValues = []
-        for (const rawExpr of mapping.exprs) {
-          const v = await promQuery(baseUrl, withJob(rawExpr))
-          slotValues.push(v === null ? null : Math.round(v * scale * 100) / 100)
-        }
-        values[metric] = slotValues
-        asAt = asAt || Date.now()
-      }
+      // run all instant queries in parallel so a down Prometheus costs one
+      // timeout (~8 s), not N * timeout
+      await Promise.all(
+        FAST_METRICS.map(async (metric) => {
+          const mapping = PROMQL[metric]
+          if (!mapping) return
+          const scale = mapping.scale || 1
+          const slotValues = await Promise.all(
+            mapping.exprs.map(async (rawExpr) => {
+              const v = await promQuery(baseUrl, withJob(rawExpr))
+              return v === null || Number.isNaN(v)
+                ? null
+                : Math.round(v * scale * 100) / 100
+            })
+          )
+          values[metric] = slotValues
+        })
+      )
+      asAt = Date.now()
       return res.status(200).json({ asAt, values, source: 'prometheus' })
     } catch (err) {
       logger.warn(

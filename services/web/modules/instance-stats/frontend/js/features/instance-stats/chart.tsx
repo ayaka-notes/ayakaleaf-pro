@@ -88,7 +88,6 @@ export function StatChart({ stat, points, window }: StatChartProps) {
             tickFormatter={(t: number) => fmtXTick(t, fast)}
             tick={{ fontSize: 12 }}
             minTickGap={24}
-            allowDuplicatedCategory={false}
           />
           <YAxis
             tickFormatter={(v: unknown) =>
@@ -107,7 +106,9 @@ export function StatChart({ stat, points, window }: StatChartProps) {
               fmtXFull(Number(l), fast)
             }
             formatter={(value: unknown, name: unknown) => [
-              fmtNumber(stat.transform(Number(value))),
+              typeof value === 'number' && !Number.isNaN(value)
+                ? fmtNumber(stat.transform(value))
+                : '—',
               String(name),
             ]}
           />

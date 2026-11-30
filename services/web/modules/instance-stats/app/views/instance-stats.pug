@@ -50,19 +50,19 @@ block content
 										.subnav
 											ul.nav.nav-pills(role='tablist')
 												li.nav-item
-													a.nav-link.active(href='#user-active-users' data-bs-toggle='pill' data-bs-target='#user-active-users') Active users
+													a.nav-link.active#target-user-active-users(href='#user-active-users' role='tab' aria-selected='true' aria-controls='user-active-users' data-bs-toggle='pill' data-bs-target='#user-active-users') Active users
 												li.nav-item
-													a.nav-link(href='#user-user-count' data-bs-toggle='pill' data-bs-target='#user-user-count') Registered users
+													a.nav-link#target-user-user-count(href='#user-user-count' role='tab' aria-selected='false' aria-controls='user-user-count' data-bs-toggle='pill' data-bs-target='#user-user-count') Registered users
 												li.nav-item
-													a.nav-link(href='#user-invitations' data-bs-toggle='pill' data-bs-target='#user-invitations') Invitations
+													a.nav-link#target-user-invitations(href='#user-invitations' role='tab' aria-selected='false' aria-controls='user-invitations' data-bs-toggle='pill' data-bs-target='#user-invitations') Invitations
 										.tab-content.mt-3
-											.tab-pane.active(role='tabpanel' id='user-active-users')
+											.tab-pane.active(role='tabpanel' id='user-active-users' aria-labelledby='target-user-active-users')
 												h3.stat-title Active users
 												#active-users.stat-chart
-											.tab-pane(role='tabpanel' id='user-user-count')
+											.tab-pane(role='tabpanel' id='user-user-count' aria-labelledby='target-user-user-count')
 												h3.stat-title Registered users
 												#user-count.stat-chart
-											.tab-pane(role='tabpanel' id='user-invitations')
+											.tab-pane(role='tabpanel' id='user-invitations' aria-labelledby='target-user-invitations')
 												h3.stat-title Pending invitations
 												#invitations.stat-chart
 
@@ -70,29 +70,29 @@ block content
 										.subnav
 											ul.nav.nav-pills(role='tablist')
 												li.nav-item
-													a.nav-link.active(href='#project-active-projects' data-bs-toggle='pill' data-bs-target='#project-active-projects') Active projects
+													a.nav-link.active#target-project-active-projects(href='#project-active-projects' role='tab' aria-selected='true' aria-controls='project-active-projects' data-bs-toggle='pill' data-bs-target='#project-active-projects') Active projects
 												li.nav-item
-													a.nav-link(href='#project-project-count' data-bs-toggle='pill' data-bs-target='#project-project-count') Projects
+													a.nav-link#target-project-project-count(href='#project-project-count' role='tab' aria-selected='false' aria-controls='project-project-count' data-bs-toggle='pill' data-bs-target='#project-project-count') Projects
 												li.nav-item
-													a.nav-link(href='#project-file-count' data-bs-toggle='pill' data-bs-target='#project-file-count') Files
+													a.nav-link#target-project-file-count(href='#project-file-count' role='tab' aria-selected='false' aria-controls='project-file-count' data-bs-toggle='pill' data-bs-target='#project-file-count') Files
 												li.nav-item
-													a.nav-link(href='#project-dormant-projects' data-bs-toggle='pill' data-bs-target='#project-dormant-projects') Dormant
+													a.nav-link#target-project-dormant-projects(href='#project-dormant-projects' role='tab' aria-selected='false' aria-controls='project-dormant-projects' data-bs-toggle='pill' data-bs-target='#project-dormant-projects') Dormant
 												li.nav-item
-													a.nav-link(href='#project-deleted-volume' data-bs-toggle='pill' data-bs-target='#project-deleted-volume') Trashed &amp; deleted
+													a.nav-link#target-project-deleted-volume(href='#project-deleted-volume' role='tab' aria-selected='false' aria-controls='project-deleted-volume' data-bs-toggle='pill' data-bs-target='#project-deleted-volume') Trashed &amp; deleted
 										.tab-content.mt-3
-											.tab-pane.active(role='tabpanel' id='project-active-projects')
+											.tab-pane.active(role='tabpanel' id='project-active-projects' aria-labelledby='target-project-active-projects')
 												h3.stat-title Active projects
 												#active-projects.stat-chart
-											.tab-pane(role='tabpanel' id='project-project-count')
+											.tab-pane(role='tabpanel' id='project-project-count' aria-labelledby='target-project-project-count')
 												h3.stat-title Projects
 												#project-count.stat-chart
-											.tab-pane(role='tabpanel' id='project-file-count')
+											.tab-pane(role='tabpanel' id='project-file-count' aria-labelledby='target-project-file-count')
 												h3.stat-title Files
 												#file-count.stat-chart
-											.tab-pane(role='tabpanel' id='project-dormant-projects')
+											.tab-pane(role='tabpanel' id='project-dormant-projects' aria-labelledby='target-project-dormant-projects')
 												h3.stat-title Dormant projects
 												#dormant-projects.stat-chart
-											.tab-pane(role='tabpanel' id='project-deleted-volume')
+											.tab-pane(role='tabpanel' id='project-deleted-volume' aria-labelledby='target-project-deleted-volume')
 												h3.stat-title Trashed &amp; deleted volume
 												#deleted-volume.stat-chart
 
@@ -100,34 +100,34 @@ block content
 										.subnav
 											ul.nav.nav-pills(role='tablist')
 												li.nav-item
-													a.nav-link.active(href='#storage-mongodb-storage' data-bs-toggle='pill' data-bs-target='#storage-mongodb-storage') MongoDB
+													a.nav-link.active#target-storage-mongodb-storage(href='#storage-mongodb-storage' role='tab' aria-selected='true' aria-controls='storage-mongodb-storage' data-bs-toggle='pill' data-bs-target='#storage-mongodb-storage') MongoDB
 												li.nav-item
-													a.nav-link(href='#storage-overleaf-storage' data-bs-toggle='pill' data-bs-target='#storage-overleaf-storage') Overleaf dir
+													a.nav-link#target-storage-overleaf-storage(href='#storage-overleaf-storage' role='tab' aria-selected='false' aria-controls='storage-overleaf-storage' data-bs-toggle='pill' data-bs-target='#storage-overleaf-storage') Overleaf dir
 												li.nav-item
-													a.nav-link(href='#storage-redis-storage' data-bs-toggle='pill' data-bs-target='#storage-redis-storage') Redis
+													a.nav-link#target-storage-redis-storage(href='#storage-redis-storage' role='tab' aria-selected='false' aria-controls='storage-redis-storage' data-bs-toggle='pill' data-bs-target='#storage-redis-storage') Redis
 												li.nav-item
-													a.nav-link(href='#storage-s3-storage' data-bs-toggle='pill' data-bs-target='#storage-s3-storage') S3 buckets
+													a.nav-link#target-storage-s3-storage(href='#storage-s3-storage' role='tab' aria-selected='false' aria-controls='storage-s3-storage' data-bs-toggle='pill' data-bs-target='#storage-s3-storage') S3 buckets
 												li.nav-item
-													a.nav-link(href='#storage-top10-projects' data-bs-toggle='pill' data-bs-target='#storage-top10-projects') Top-10 projects
+													a.nav-link#target-storage-top10-projects(href='#storage-top10-projects' role='tab' aria-selected='false' aria-controls='storage-top10-projects' data-bs-toggle='pill' data-bs-target='#storage-top10-projects') Top-10 projects
 												li.nav-item
-													a.nav-link(href='#storage-file-sizes' data-bs-toggle='pill' data-bs-target='#storage-file-sizes') Large files
+													a.nav-link#target-storage-file-sizes(href='#storage-file-sizes' role='tab' aria-selected='false' aria-controls='storage-file-sizes' data-bs-toggle='pill' data-bs-target='#storage-file-sizes') Large files
 										.tab-content.mt-3
-											.tab-pane.active(role='tabpanel' id='storage-mongodb-storage')
+											.tab-pane.active(role='tabpanel' id='storage-mongodb-storage' aria-labelledby='target-storage-mongodb-storage')
 												h3.stat-title MongoDB storage
 												#mongodb-storage.stat-chart
-											.tab-pane(role='tabpanel' id='storage-overleaf-storage')
+											.tab-pane(role='tabpanel' id='storage-overleaf-storage' aria-labelledby='target-storage-overleaf-storage')
 												h3.stat-title Overleaf data directory
 												#overleaf-storage.stat-chart
-											.tab-pane(role='tabpanel' id='storage-redis-storage')
+											.tab-pane(role='tabpanel' id='storage-redis-storage' aria-labelledby='target-storage-redis-storage')
 												h3.stat-title Redis storage
 												#redis-storage.stat-chart
-											.tab-pane(role='tabpanel' id='storage-s3-storage')
+											.tab-pane(role='tabpanel' id='storage-s3-storage' aria-labelledby='target-storage-s3-storage')
 												h3.stat-title S3 buckets
 												#s3-storage.stat-chart
-											.tab-pane(role='tabpanel' id='storage-top10-projects')
+											.tab-pane(role='tabpanel' id='storage-top10-projects' aria-labelledby='target-storage-top10-projects')
 												h3.stat-title Top-10 projects
 												#top10-projects.stat-chart
-											.tab-pane(role='tabpanel' id='storage-file-sizes')
+											.tab-pane(role='tabpanel' id='storage-file-sizes' aria-labelledby='target-storage-file-sizes')
 												h3.stat-title Large files
 												#file-sizes.stat-chart
 
@@ -137,38 +137,38 @@ block content
 										.subnav
 											ul.nav.nav-pills(role='tablist')
 												li.nav-item
-													a.nav-link.active(href='#system-system-memory' data-bs-toggle='pill' data-bs-target='#system-system-memory') Memory
+													a.nav-link.active#target-system-system-memory(href='#system-system-memory' role='tab' aria-selected='true' aria-controls='system-system-memory' data-bs-toggle='pill' data-bs-target='#system-system-memory') Memory
 												li.nav-item
-													a.nav-link(href='#system-cpu-load' data-bs-toggle='pill' data-bs-target='#system-cpu-load') CPU
+													a.nav-link#target-system-cpu-load(href='#system-cpu-load' role='tab' aria-selected='false' aria-controls='system-cpu-load' data-bs-toggle='pill' data-bs-target='#system-cpu-load') CPU
 												li.nav-item
-													a.nav-link(href='#system-uptime' data-bs-toggle='pill' data-bs-target='#system-uptime') Uptime
+													a.nav-link#target-system-uptime(href='#system-uptime' role='tab' aria-selected='false' aria-controls='system-uptime' data-bs-toggle='pill' data-bs-target='#system-uptime') Uptime
 												li.nav-item
-													a.nav-link(href='#system-disk-usage' data-bs-toggle='pill' data-bs-target='#system-disk-usage') Disk usage
+													a.nav-link#target-system-disk-usage(href='#system-disk-usage' role='tab' aria-selected='false' aria-controls='system-disk-usage' data-bs-toggle='pill' data-bs-target='#system-disk-usage') Disk usage
 												li.nav-item
-													a.nav-link(href='#system-disk-io' data-bs-toggle='pill' data-bs-target='#system-disk-io') Disk I/O
+													a.nav-link#target-system-disk-io(href='#system-disk-io' role='tab' aria-selected='false' aria-controls='system-disk-io' data-bs-toggle='pill' data-bs-target='#system-disk-io') Disk I/O
 												li.nav-item
-													a.nav-link(href='#system-network-io' data-bs-toggle='pill' data-bs-target='#system-network-io') Network
+													a.nav-link#target-system-network-io(href='#system-network-io' role='tab' aria-selected='false' aria-controls='system-network-io' data-bs-toggle='pill' data-bs-target='#system-network-io') Network
 												li.nav-item
-													a.nav-link(href='#system-network-if-top' data-bs-toggle='pill' data-bs-target='#system-network-if-top') Busiest interface
+													a.nav-link#target-system-network-if-top(href='#system-network-if-top' role='tab' aria-selected='false' aria-controls='system-network-if-top' data-bs-toggle='pill' data-bs-target='#system-network-if-top') Busiest interface
 										.tab-content.mt-3
-											.tab-pane.active(role='tabpanel' id='system-system-memory')
+											.tab-pane.active(role='tabpanel' id='system-system-memory' aria-labelledby='target-system-system-memory')
 												h3.stat-title Memory (used, cache excluded)
 												#system-memory.stat-chart
-											.tab-pane(role='tabpanel' id='system-cpu-load')
+											.tab-pane(role='tabpanel' id='system-cpu-load' aria-labelledby='target-system-cpu-load')
 												h3.stat-title CPU load (1 min)
 												#cpu-load.stat-chart
-											.tab-pane(role='tabpanel' id='system-uptime')
+											.tab-pane(role='tabpanel' id='system-uptime' aria-labelledby='target-system-uptime')
 												h3.stat-title Uptime
 												#uptime.stat-chart
-											.tab-pane(role='tabpanel' id='system-disk-usage')
+											.tab-pane(role='tabpanel' id='system-disk-usage' aria-labelledby='target-system-disk-usage')
 												h3.stat-title Disk usage
 												#disk-usage.stat-chart
-											.tab-pane(role='tabpanel' id='system-disk-io')
+											.tab-pane(role='tabpanel' id='system-disk-io' aria-labelledby='target-system-disk-io')
 												h3.stat-title Disk I/O
 												#disk-io.stat-chart
-											.tab-pane(role='tabpanel' id='system-network-io')
+											.tab-pane(role='tabpanel' id='system-network-io' aria-labelledby='target-system-network-io')
 												h3.stat-title Network
 												#network-io.stat-chart
-											.tab-pane(role='tabpanel' id='system-network-if-top')
+											.tab-pane(role='tabpanel' id='system-network-if-top' aria-labelledby='target-system-network-if-top')
 												h3.stat-title Busiest network interface
 												#network-if-top.stat-chart

@@ -103,6 +103,11 @@ environment:
   INSTANCE_STATS_ENABLED: "true"
 ```
 
+> Note: `INSTANCE_STATS_ENABLED` and the Prometheus settings are read at
+> process start — change any of them and restart the overleaf container.
+> (The cron collectors read the same defaults in their own process, so they
+> pick up changes on the next run.)
+
 Not covered: compile counts (this build does not persist compile timestamps
 in Mongo) — noted as a known gap.
 
@@ -174,8 +179,10 @@ node modules/instance-stats/app/src/collectFastStats.mjs
 # fill historical count metrics from DB timestamps (see above)
 node modules/instance-stats/app/src/backfillInstanceStats.mjs
 
-# seed ~400 days of fake data for testing (clears real data first!)
+# seed ~400 days of fake data for testing (additive by default; the explicit
+# INSTANCE_STATS_SEED_CLEAR=true flag wipes the whole collection first)
 INSTANCE_STATS_SEED_DAYS=400 node modules/instance-stats/app/src/seedInstanceStats.mjs
+# INSTANCE_STATS_SEED_CLEAR=true INSTANCE_STATS_SEED_DAYS=400 node ... # destructive
 
 # sanity-check stored shapes against the segmentation setting
 node modules/instance-stats/app/src/verifyInstanceStats.mjs

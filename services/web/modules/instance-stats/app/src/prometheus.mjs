@@ -32,10 +32,20 @@ async function fetchJson(baseUrl, path, params, timeoutMs) {
   }
 }
 
+/** Deterministic first series: sort by label set so a multi-series match
+ * (e.g. a shared Prometheus without a job filter) never picks "first" by
+ * accident. */
+function firstSeries(data) {
+  const results = [...(data.result || [])]
+  if (results.length === 0) return null
+  results.sort((a, b) => JSON.stringify(a.metric || {}).localeCompare(JSON.stringify(b.metric || {})))
+  return results[0]
+}
+
 /** Instant query. Returns the first sample value or null. */
 export async function promQuery(baseUrl, expr, timeoutMs = 8000) {
   const data = await fetchJson(baseUrl, '/api/v1/query', { query: expr }, timeoutMs)
-  const first = data.result?.[0]
+  const first = firstSeries(data)
   if (!first) return null
   const value = parseFloat(first.value?.[1])
   return Number.isNaN(value) ? null : value
@@ -60,7 +70,7 @@ export async function promQueryRange(
     { query: expr, start: startSec, end: endSec, step: stepSec },
     timeoutMs
   )
-  const first = data.result?.[0]
+  const first = firstSeries(data)
   if (!first) return null
   return first.values.map(([t, v]) => {
     const value = parseFloat(v)

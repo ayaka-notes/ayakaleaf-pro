@@ -103,44 +103,57 @@ function getWindowValue(select: HTMLSelectElement): WindowKey {
   return 'month'
 }
 
-function renderEmpty(container: HTMLElement, title: string) {
-  container.innerHTML = ''
-  const note = document.createElement('p')
-  note.className = 'text-muted'
-  note.style.padding = '2rem'
-  note.textContent = `${title}: no data collected yet.`
-  container.appendChild(note)
-}
-
-type StatRoot = { root: Root; unmounted: boolean }
+type StatRoot = { root: Root }
 const chartRoots = new Map<string, StatRoot>()
 
-function mountChart(container: HTMLElement, stat: (typeof STAT_CONFIG)[number], points: { day: number; values: number[] }[], window: WindowKey) {
-  if (!chartRoots.has(stat.id)) {
-    chartRoots.set(stat.id, { root: createRoot(container), unmounted: false })
+function getStatRoot(container: HTMLElement): Root {
+  let entry = chartRoots.get(container.id)
+  if (!entry) {
+    entry = { root: createRoot(container) }
+    chartRoots.set(container.id, entry)
   }
-  const entry = chartRoots.get(stat.id)!
-  entry.root.render(
+  return entry.root
+}
+
+/** Empty/error states render through the SAME React root as the chart,
+ * otherwise the root's fiber tree points at wiped DOM and later renders
+ * go blank. */
+function renderEmpty(container: HTMLElement, title: string, note?: string) {
+  getStatRoot(container).render(
+    <div className="text-muted" style={{ padding: '2rem' }}>
+      {title}: {note || 'no data collected yet.'}
+    </div>
+  )
+}
+
+function mountChart(container: HTMLElement, stat: (typeof STAT_CONFIG)[number], points: { day: number; values: number[] }[], window: WindowKey) {
+  getStatRoot(container).render(
     <StatChart stat={stat} points={points} window={window} />
   )
 }
 
-async function renderChartFor(stat: (typeof STAT_CONFIG)[number], window: WindowKey) {
+let renderSeq = 0
+
+async function renderChartFor(
+  stat: (typeof STAT_CONFIG)[number],
+  window: WindowKey,
+  seq: number
+) {
   const container = document.getElementById(stat.id)
   if (!container) return
   try {
     const series = await fetchSeries(stat.metric, window)
+    if (seq !== renderSeq) return // stale response — never touch the DOM
     if (series.points.length === 0) {
       renderEmpty(container, stat.title)
       return
     }
     mountChart(container, stat, series.points, window)
   } catch {
-    renderEmpty(container, stat.title)
+    if (seq !== renderSeq) return
+    renderEmpty(container, stat.title, 'could not load. Try Refresh or reselect the window.')
   }
 }
-
-let renderSeq = 0
 
 async function renderActive(window: WindowKey, root: HTMLElement, select: HTMLSelectElement) {
   const mySeq = ++renderSeq
@@ -148,8 +161,14 @@ async function renderActive(window: WindowKey, root: HTMLElement, select: HTMLSe
   syncWindowSelect(select, windowGroupForTab(root, tabId))
   const statId = activeStatId()
   const stat = STAT_CONFIG.find(s => s.id === statId)
+  // a hash may name a stat that belongs to another main tab — don't render
+  // it into a hidden pane
+  if (stat && stat.tabId !== tabId) return
   if (stat && !(stat.onlyWhenFileStats && !fileStatsEnabled(root))) {
-    await renderChartFor(stat, window)
+    await renderChartFor(stat, window, mySeq)
+  } else if (stat) {
+    const container = document.getElementById(stat.id)
+    if (container) renderEmpty(container, stat.title, 'not available on this deployment (S3 file stats are disabled).')
   }
   if (mySeq !== renderSeq) return
 }
@@ -158,6 +177,16 @@ function initInstanceStatsPage() {
   const root = document.getElementById('instance-stats-root')
   const select = document.getElementById('timeFilter') as HTMLSelectElement | null
   if (!root || !select) return
+  // guard against double evaluation (HMR / double load)
+  if ((root as HTMLElement & { __instanceStatsInit?: boolean }).__instanceStatsInit) return
+  ;(root as HTMLElement & { __instanceStatsInit?: boolean }).__instanceStatsInit = true
+
+  // known sub-tab hashes (validated before any querySelector below)
+  const knownSubHashes = new Set<string>()
+  root.querySelectorAll('.subnav a[href^="#"]').forEach(a => {
+    const h = (a.getAttribute('href') || '').replace(/^#/, '')
+    if (h) knownSubHashes.add(h)
+  })
 
   // current-values panel (System tab)
   const currentPanel = document.getElementById('current-values')
@@ -182,10 +211,11 @@ function initInstanceStatsPage() {
     syncWindowSelect(select, windowGroupForTab(root, tabId))
     // Keep the pill links AND the panes in sync with the hash, via
     // Bootstrap's Tab API (a plain class toggle desyncs them and leaves two
-    // panes visible).
+    // panes visible). The hash is user-controlled, so it is validated against
+    // the known sub-tabs before being used in a selector.
     const hash = (window.location.hash || '').replace(/^#/, '')
     const subMatch = hash.match(/^(user|project|storage|system)-(.+)$/)
-    if (subMatch) {
+    if (subMatch && knownSubHashes.has(hash)) {
       const mainLink = root.querySelector(
         `[data-ol-bookmarkable-tab][href="#${subMatch[1]}"]`
       ) as HTMLElement | null
@@ -198,7 +228,7 @@ function initInstanceStatsPage() {
       if (subLink && !subLink.classList.contains('active')) {
         new Tab(subLink).show()
       }
-    } else if (hash) {
+    } else if (hash && !subMatch) {
       const first = root.querySelector(`#${hash} .subnav a`) as HTMLElement | null
       if (first && !first.classList.contains('active')) {
         new Tab(first).show()

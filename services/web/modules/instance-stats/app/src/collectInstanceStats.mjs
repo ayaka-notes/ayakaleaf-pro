@@ -35,7 +35,8 @@ function parseFirstInt(output) {
 
 async function duBytes(path) {
   try {
-    const { stdout } = await execFileAsync('du', ['-b0s', path])
+    // timeout: a wedged filesystem must not hang the daily collector forever
+    const { stdout } = await execFileAsync('du', ['-b0s', path], { timeout: 60_000 })
     return parseFirstInt(stdout)
   } catch (err) {
     logger.error({ err, path }, 'Failed to compute du bytes')
@@ -412,6 +413,22 @@ async function main() {
   }
 
   await mongoose.connectionPromise
+
+  // prune old daily docs (retention), scoped by statKey like the fast pruner
+  const retentionDays = Settings.instanceStats?.retentionDays || 365
+  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
+  const staleKeys = await InstanceStat.distinct('statKey', {
+    granularity: 'day',
+    day: { $lt: cutoff },
+  })
+  if (staleKeys.length > 0) {
+    await InstanceStat.deleteMany({
+      granularity: 'day',
+      day: { $lt: cutoff },
+      statKey: { $in: staleKeys },
+    })
+    logger.info({ cutoff, statKeys: staleKeys }, 'Pruned old instance statistics')
+  }
 
   const now = new Date()
   const day = toUtcMidnight(now)

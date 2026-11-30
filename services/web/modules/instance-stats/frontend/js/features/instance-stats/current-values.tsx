@@ -106,24 +106,29 @@ export function CurrentValues() {
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const timer = useRef<number | null>(null)
+  const reqSeq = useRef(0)
 
   const load = useCallback(async () => {
+    const seq = ++reqSeq.current
     try {
       const d = await fetchCurrent()
+      if (seq !== reqSeq.current) return // stale response — ignore
       setData(d)
       setUpdatedAt(Date.now())
       setError(null)
     } catch (err) {
+      if (seq !== reqSeq.current) return
       setError(err instanceof Error ? err.message : 'Failed to load current values')
     } finally {
-      setBusy(false)
+      if (seq === reqSeq.current) setBusy(false)
     }
   }, [])
 
   useEffect(() => {
     void load()
     timer.current = window.setInterval(() => {
-      // only poll while the System tab is the visible one
+      // only poll while the page is visible and the System tab is active
+      if (document.hidden) return
       const pane = document.getElementById('system')
       if (pane && (pane.classList.contains('show') || pane.classList.contains('active'))) {
         void load()

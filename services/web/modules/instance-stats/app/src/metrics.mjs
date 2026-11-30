@@ -24,7 +24,6 @@ import RedisWrapper from '../../../../app/src/infrastructure/RedisWrapper.mjs'
 import { InstanceStat } from './models/InstanceStat.mjs'
 
 let registered = false
-let lastIoSample = null // { t, ... }
 
 const SCRAPE_TIMEOUT_MS = 8000
 
@@ -82,6 +81,19 @@ export function registerInstanceStatsMetrics() {
   if (registered) return
   registered = true
   logger.info({}, 'Registering instance-stats Prometheus gauges')
+
+  // Preheat systeminformation (its first calls do a full system scan and can
+  // exceed the per-scrape collect timeout, which would drop the gauges from
+  // the first scrape after a container restart).
+  const warmup = Promise.all([
+    si.mem(),
+    si.currentLoad(),
+    si.time(),
+    si.fsSize(),
+    si.fsStats(),
+    si.networkStats(),
+  ])
+  warmup.catch(() => {})
 
   const db = () => mongoose.connection.db
 
@@ -288,7 +300,6 @@ export function registerInstanceStatsMetrics() {
       const fs = await si.fsStats()
       set({ direction: 'read' }, fs.rx_sec ?? 0)
       set({ direction: 'write' }, fs.wx_sec ?? 0)
-      lastIoSample = { t: Date.now(), disk: [fs.rx_sec ?? 0, fs.wx_sec ?? 0] }
     }
   )
   makeGauge(
@@ -311,7 +322,6 @@ export function registerInstanceStatsMetrics() {
         set({ iface: 'busiest', direction: 'in' }, top.rx_sec ?? 0)
         set({ iface: 'busiest', direction: 'out' }, top.tx_sec ?? 0)
       }
-      lastIoSample = { t: Date.now(), net }
     }
   )
 

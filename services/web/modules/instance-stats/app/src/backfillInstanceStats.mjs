@@ -137,7 +137,7 @@ async function main() {
   const existingPairs = new Set(
     (
       await InstanceStat.find(
-        { day: { $in: dayStarts } },
+        { granularity: 'day', day: { $in: dayStarts } },
         { statKey: 1, day: 1 }
       ).lean()
     ).map(d => `${d.statKey}:${d.day.getTime()}`)
@@ -147,7 +147,7 @@ async function main() {
     if (existingPairs.has(`${statKey}:${day.getTime()}`)) return
     ops.push({
       updateOne: {
-        filter: { statKey, day },
+        filter: { statKey, granularity: 'day', day },
         update: { $set: { values, generatedAt: new Date() } },
         upsert: true,
       },
