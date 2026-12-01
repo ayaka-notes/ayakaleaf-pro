@@ -191,9 +191,11 @@ async function addProvider(req, res) {
     }
 
 
-    // overleaf-lab (audit M1): SSRF guard on the user-supplied base URL.
-    const blocked = assertPublicOr400(res, parsed.data.baseUrl)
-    if (blocked) return blocked
+    // overleaf-lab (audit M1): SSRF guard on the user-supplied base URL. An
+    // EMPTY url means "use the provider's default endpoint" (openai / anthropic
+    // rows, see rowSchema and createModel) — there is no user-supplied host to
+    // guard, so the check applies to actual URLs only.
+    if (parsed.data.baseUrl && assertPublicOr400(res, parsed.data.baseUrl)) return
 
     const user = await User.findById(userId, 'llmProviders llmApiUrl llmModelName')
     const existing = Array.isArray(user?.llmProviders) ? user.llmProviders : []
@@ -257,8 +259,9 @@ async function updateProvider(req, res) {
     }
 
 
-    // overleaf-lab (audit M1): SSRF guard on the user-supplied base URL.
-    if (assertPublicOr400(res, parsed.data.baseUrl)) return
+    // overleaf-lab (audit M1): SSRF guard on the user-supplied base URL —
+    // skipped for an empty url (provider default endpoint, openai / anthropic).
+    if (parsed.data.baseUrl && assertPublicOr400(res, parsed.data.baseUrl)) return
 
     let apiKey = normalizeStoredSecret(current.apiKey || '')
     if (req.body?.clearApiKey) apiKey = ''
@@ -325,8 +328,9 @@ async function checkProviderConnection(req, res) {
         providerType = providerType || row.providerType
         if (!apiKey && row.apiKey) apiKey = storedToPlaintext(row.apiKey)
     }
-    // overleaf-lab (audit M1): SSRF guard on the effective base URL.
-    const blockedChk = assertPublicOr400(res, baseUrl || '')
+    // overleaf-lab (audit M1): SSRF guard on the effective base URL — skipped
+    // for an empty url (provider default endpoint, openai / anthropic rows).
+    const blockedChk = baseUrl ? assertPublicOr400(res, baseUrl) : null
     if (blockedChk) return blockedChk
     if (!baseUrl && !providerType) return res.status(400).json({ ok: false, error: 'invalid', details: 'baseUrl or rowId is required' })
     // overleaf-lab (reviewer #5): auto-detect the API type. Try the requested
@@ -411,10 +415,13 @@ async function scanProviderModels(req, res) {
         if (!apiKey && row.apiKey) apiKey = storedToPlaintext(row.apiKey)
     }
     providerType = providerType || detectProviderType(baseUrl)
-    // overleaf-lab (audit M1): SSRF guard on the effective base URL.
-    const blockedScan = assertPublicOr400(res, baseUrl || '')
+    // overleaf-lab (audit M1): SSRF guard on the effective base URL — skipped
+    // for an empty url (provider default endpoint, openai / anthropic rows).
+    const blockedScan = baseUrl ? assertPublicOr400(res, baseUrl) : null
     if (blockedScan) return blockedScan
-    if (!baseUrl) return res.status(400).json({ ok: false, error: 'invalid', details: 'baseUrl or rowId is required' })
+    // A base URL is required only for openaiCompatible rows (no default
+    // endpoint); openai / anthropic scan their official default endpoint.
+    if (!baseUrl && providerType === 'openaiCompatible') return res.status(400).json({ ok: false, error: 'invalid', details: 'baseUrl or rowId is required' })
 
     // overleaf-lab (reviewer #5): same auto-detection as /check — try the
     // requested API type first, then the others, so scanning also works when
