@@ -106,7 +106,7 @@ sub overleaf_report_slow_pngs {
         require File::Find;
         File::Find::find(sub {
             push @pngs, $File::Find::name
-                if -f $_ && /\A.*\.png\Z/i && !$seen{$_}++;
+                if -f $_ && /\A.*\.png\Z/i && !$seen{$File::Find::name}++;
         }, '.');
     }
 
