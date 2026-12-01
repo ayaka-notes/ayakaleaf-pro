@@ -1,0 +1,101 @@
+# ---------------------------------------------
+# Overleaf TexLive Base (ayaka-notes/overleaf)
+# Ubuntu 22.04
+# ---------------------------------------------
+
+# ---------------------------------------------
+# How to pull? 
+# $ docker pull ghcr.io/ayaka-notes/texlive-full:base
+# How to build?
+# $ docker build -t ghcr.io/ayaka-notes/texlive-full:base ./texlive/Base
+# ---------------------------------------------
+
+# This Dockerfile is used to build texlive-full:base
+# And texlive:2024, texlive:2023 and so on are all based on this
+# Base Image Contain fonts, apt-installed component
+FROM ubuntu:20.04
+
+# Optional apt mirror (default: stock Ubuntu). On networks where
+# *.ubuntu.com:80 is blocked, build with e.g.
+#   --build-arg UBUNTU_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/ubuntu
+ARG UBUNTU_MIRROR=http://archive.ubuntu.com/ubuntu
+RUN if [ "$UBUNTU_MIRROR" != "http://archive.ubuntu.com/ubuntu" ]; then \
+      sed -i "s|http://archive\.ubuntu\.com/ubuntu|$UBUNTU_MIRROR|g; \
+              s|http://security\.ubuntu\.com/ubuntu|$UBUNTU_MIRROR|g" \
+        /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true; \
+    fi
+
+# LABEL
+# -----------------------------------
+LABEL \
+    org.opencontainers.image.title="Docker Image of TeXLive" \
+    org.opencontainers.image.authors="ayaka-notes <public@ayaka.space>" \
+    org.opencontainers.image.source="https://github.com/ayaka-notes/texlive-full" \
+    org.opencontainers.image.licenses="MIT" \
+    org.opencontainers.image.description="Overleaf TeXLive Image by ayaka-notes"
+
+# Makes sure LuaTex cache is writable
+# -----------------------------------
+ENV TEXMFVAR=/tmp/texmf-var
+RUN mkdir -p /tmp/texmf-var && chmod -R 777 /tmp
+
+# Set ENV to noninteractive
+# -----------------------------------
+ENV DEBIAN_FRONTEND noninteractive
+
+# Update to ensure dependencies are updated
+# ------------------------------------------
+ENV REBUILT_AFTER="2026-01-13"
+
+
+# Set up tex user and home directory (match upstream)
+# ---------------------------------------------------
+RUN set -eux; \
+    groupadd -g 1000 tex; \
+    useradd -m -u 1000 -g 1000 -d /home/tex -s /bin/sh \
+    -c "You are in a sandboxed container without access to outside resources ^_^" \
+    tex; \
+    passwd -d tex; \
+    chmod 750 /home/tex
+
+
+# Install dependencies
+# --------------------
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    adduser apt base-files base-passwd bash bsdutils bzip2 chktex coreutils culmus culmus-fancy dash debconf debianutils diffutils dot2tex dpkg e2fsprogs fdisk findutils freeglut3 gcc-10-base ghostscript gnuplot gpgv graphviz grep gsfonts gzip hostname imagemagick init-system-helpers inkscape libacl1 libapt-pkg6.0 libattr1 libaudit-common libaudit1 libblkid1 libbz2-1.0 libc-bin libc6 libcap-ng0 libcom-err2 libcrypt1 libcurl4 libdb5.3 libdebconfclient0 libext2fs2 libfdisk1 libffi7 libfontconfig1 libgcc-s1 libgcrypt20 libgdal26 libgmp10 libgnutls30 libgpg-error0 libhogweed5 libidn2-0 liblz4-1 liblzma5 libmagick++-6.q16-8 libmount1 libncurses5 libncurses6 libncursesw6 libnettle7 libp11-kit0 libpam-modules libpam-modules-bin libpam-runtime libpam0g libpcre2-8-0 libpcre3 libprocps8 libseccomp2 libselinux1 libsemanage-common libsemanage1 libsepol1 libsmartcols1 libss2 libstdc++6 libsystemd0 libtasn1-6 libtinfo6 libudev1 libudunits2-0 libunistring2 libuuid1 libxml2 libzstd1 login logsave lsb-base mawk mount ncurses-base ncurses-bin passwd perl perl-base procps python-is-python3 python3-pygments qpdf r-base-core sed sensible-utils strace sysvinit-utils t1-cyrillic tar time ttf-bitstream-vera ubuntu-keyring util-linux wget zlib1g \
+    make cmake build-essential gfortran \
+    libblas-dev liblapack-dev libcurl4-openssl-dev libssl-dev libxml2-dev libudunits2-dev gdal-bin libgdal-dev libgeos-dev\
+    libmagick++-dev libbz2-dev libpcre2-dev \
+    gnupg ca-certificates dirmngr\
+    && rm -rf /var/lib/apt/lists/*
+
+
+# Install Extra fonts
+COPY ./extrafonts /usr/share/fonts/
+
+
+# Install fonts
+# --------------------
+RUN echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | debconf-set-selections \
+    && apt-get update && apt-get install -y --no-install-recommends ttf-mscorefonts-installer \
+    && apt-get update \
+    && apt-cache search '^fonts-' | awk '{print $1}' \
+       | grep -vE '^(fonts-mathematica)$' \
+       | xargs -r apt-get install -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && wget --quiet https://github.com/google/fonts/archive/main.tar.gz -O gf.tar.gz \
+    && tar -xf gf.tar.gz \
+    && mkdir -p /usr/share/fonts/truetype/google-fonts \
+    && find $PWD/fonts-main/ -name "*.ttf" -exec install -m644 {} /usr/share/fonts/truetype/google-fonts/ \; \
+    && rm -rf gf.tar.gz fonts-main \
+    && fc-cache -f && rm -rf /var/cache/*
+
+
+# Install R packages (one shot, non-interactive, pinned repo)
+# --------------------
+COPY ./install-r-package-20.04.R /tmp/install_r_packages.R
+RUN Rscript /tmp/install_r_packages.R && rm -f /tmp/install_r_packages.R
+
+# LANG=C.UTF−8 for R knitr
+# --------------------
+ENV LANG=C.UTF-8
