@@ -1,0 +1,14 @@
+# In-container Prometheus for the instance statistics feature.
+#
+# The overleaf web process exposes all probes on its own /metrics endpoint
+# (127.0.0.1:3000); this Prometheus instance is only the time-series store
+# and query API behind the admin charts. No external Prometheus or exporter
+# containers are required.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: 'overleaf'
+    static_configs:
+      - targets: ['127.0.0.1:3000']
