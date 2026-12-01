@@ -262,6 +262,13 @@ async function savePushSubscription(req, res, next) {
     if (!subscription || !subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth) {
       throw new Errors.InvalidError('invalid push subscription')
     }
+    // A malformed endpoint would break the settings page rendering later;
+    // reject it at save time instead.
+    try {
+      new URL(subscription.endpoint)
+    } catch {
+      throw new Errors.InvalidError('invalid push subscription endpoint')
+    }
 
     await NotificationsPreferencesHandler.promises.saveChannelConfiguration(userId, {
       channels: { browserPush: { subscription } },

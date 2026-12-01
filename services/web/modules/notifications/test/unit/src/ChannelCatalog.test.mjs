@@ -46,6 +46,15 @@ describe('ChannelCatalog (simplified: browser push only)', () => {
     expect(maskChannelValues('browserPush', {})).toEqual({ subscriptionSet: false })
   })
 
+  it('does not throw on a malformed stored endpoint (rendering must survive)', () => {
+    expect(() =>
+      maskChannelValues('browserPush', { subscription: { endpoint: 'not a url', keys: {} } })
+    ).not.toThrow()
+    const masked = maskChannelValues('browserPush', { subscription: { endpoint: 'not a url', keys: {} } })
+    expect(masked.subscriptionSet).toBe(true)
+    expect(masked.endpointHost).toBeNull()
+  })
+
   it('rejects unknown channel types', () => {
     expect(getChannel('telegram')).toBeNull()
     expect(() => buildChannelUrl('telegram', {})).toThrow(/unknown channel type/)

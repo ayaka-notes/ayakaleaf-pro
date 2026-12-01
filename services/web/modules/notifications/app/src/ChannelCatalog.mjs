@@ -67,9 +67,14 @@ export function maskChannelValues(type, values = {}, { reveal = false } = {}) {
   const channel = CATALOG[type]
   if (!channel) return values
   if (channel.browserPush) {
-    return values.subscription
-      ? { subscriptionSet: true, endpointHost: new URL(values.subscription.endpoint).host }
-      : { subscriptionSet: false }
+    if (!values.subscription) return { subscriptionSet: false }
+    let endpointHost = null
+    try {
+      endpointHost = new URL(values.subscription.endpoint).host
+    } catch {
+      endpointHost = null // stored endpoint is malformed — never break rendering
+    }
+    return { subscriptionSet: true, endpointHost }
   }
   if (reveal) return values
   const masked = {}

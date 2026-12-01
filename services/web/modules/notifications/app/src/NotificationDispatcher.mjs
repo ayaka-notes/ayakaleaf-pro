@@ -228,12 +228,15 @@ export async function sendDirectEmail(recipientEmail, { title, body, url = null 
  * Send one notification to the recipient on every available channel
  * (email, and a browser popup if the user subscribed).
  *
+ * `link` is the deep link (project/event URL): it is embedded in the email
+ * body by the caller and used as the browser-push click target.
+ *
  * A dispatch failure on one channel does not hide success on the other
  * (e.g. an expired push subscription does not block the email). The
  * function only throws when no channel could be delivered at all — the
  * queue processor then applies its backoff / dead-letter logic.
  *
- * @param {{title:string, body:string, format?:string, userId?:string|null, email?:string|null, url?:string|null}} task
+ * @param {{title:string, body:string, format?:string, userId?:string|null, email?:string|null, url?:string|null, link?:string|null}} task
  */
 export async function sendNotification({
   title,
@@ -242,6 +245,7 @@ export async function sendNotification({
   userId = null,
   email = null,
   url = null,
+  link = null,
 }) {
   await connectionPromise
 
@@ -249,7 +253,7 @@ export async function sendNotification({
   if (url) {
     const scheme = String(url).split(':')[0].toLowerCase()
     if (scheme === 'webpush') {
-      return sendBrowserPush(url, { title, body, url: null })
+      return sendBrowserPush(url, { title, body, url: link })
     }
     if (scheme === 'mailto') {
       const recipientEmail = url.replace(/^mailto:\/\//, '')
@@ -274,7 +278,7 @@ export async function sendNotification({
   const attempts = []
   if (emailAddress) {
     attempts.push(
-      sendDirectEmail(emailAddress, { title, body, url: null }).then(
+      sendDirectEmail(emailAddress, { title, body, url: link }).then(
         v => ({ channel: 'email', ...v }),
         err => ({ channel: 'email', error: err })
       )
@@ -282,7 +286,7 @@ export async function sendNotification({
   }
   if (pushUrl) {
     attempts.push(
-      sendBrowserPush(pushUrl, { title, body, url: null }).then(
+      sendBrowserPush(pushUrl, { title, body, url: link }).then(
         v => ({ channel: 'browser-push', ...v }),
         err => ({ channel: 'browser-push', error: err })
       )

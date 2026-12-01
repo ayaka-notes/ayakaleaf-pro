@@ -95,9 +95,9 @@ function NotificationsAdminPage() {
 
   const refresh = useCallback(async () => {
     try {
-      // State endpoint (POST + CSRF, house convention)
-      const res = await fetch('/admin/notifications/state', { method: 'POST' })
-      const data = await res.json()
+      // State endpoint (POST + CSRF, house convention) — postJSON injects
+      // the CSRF token, so this works with strict CSRF middleware.
+      const data = await postJSON('/admin/notifications/state', { body: {} })
       if (data && 'dispatch' in data) setState(data)
     } catch (err) {
       debugConsole.error(err)

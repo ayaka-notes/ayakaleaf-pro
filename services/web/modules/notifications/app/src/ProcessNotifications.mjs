@@ -43,7 +43,7 @@ function _notificationPayload(notification) {
     const body = link
       ? `**${projectName}** has a new comment.\n\n[Read the comments](${link})`
       : `**${projectName}** has a new comment.`
-    return { title, body, projectName, projectId }
+    return { title, body, projectName, projectId, link }
   }
 
   if (type === 'trackedChangesNotification' || type === 'projectChanges') {
@@ -51,7 +51,7 @@ function _notificationPayload(notification) {
     const body = link
       ? `**${projectName}** has been updated.\n\n[Open the project](${link})`
       : `**${projectName}** has been updated.`
-    return { title, body, projectName, projectId }
+    return { title, body, projectName, projectId, link }
   }
 
   // Event-keyed content (see NotificationEvents.mjs).
@@ -139,7 +139,7 @@ function _notificationPayload(notification) {
 
   const content = EVENT_CONTENT[type]
   if (content) {
-    return { title: content.title, body: content.body, projectName, projectId }
+    return { title: content.title, body: content.body, projectName, projectId, link }
   }
 
   // Fallback for unknown types.
@@ -147,7 +147,7 @@ function _notificationPayload(notification) {
   const body = link
     ? `**${projectName}** has an update.\n\n[Open the project](${link})`
     : `**${projectName}** has an update.`
-  return { title, body, projectName, projectId }
+  return { title, body, projectName, projectId, link }
 }
 
 const BATCH_SIZE = Number(process.env.PROCESS_NOTIFICATIONS_BATCH_SIZE) || 100
@@ -308,10 +308,11 @@ export async function processNotifications() {
         continue
       }
 
-      const { title, body } = _notificationPayload(notification)
+      const { title, body, link } = _notificationPayload(notification)
       await sendNotification({
         title,
         body,
+        link,
         userId: toUserId,
         email,
       })

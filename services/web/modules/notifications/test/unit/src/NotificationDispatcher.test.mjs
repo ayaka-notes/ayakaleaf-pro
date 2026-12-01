@@ -98,6 +98,33 @@ describe('sendNotification — simplified dispatch', () => {
     expect(result).toMatchObject({ via: 'node-webpush' })
   })
 
+  it('passes the deep link into the browser-push click target', async () => {
+    const mocks = makeMocks()
+    mocks.prefsFindOne.mockResolvedValue({
+      channels: { browserPush: { subscription: SUBSCRIPTION } },
+    })
+    process.env.OVERLEAF_EMAIL_FROM_ADDRESS = 'overleaf@example.com'
+    mockDeps(mocks)
+    vi.resetModules()
+
+    const { sendNotification } = await import(
+      '../../../app/src/NotificationDispatcher.mjs'
+    )
+
+    const link = 'https://overleaf.test/project/abc'
+    await sendNotification({
+      title: 'T',
+      body: 'B',
+      userId: 'user-1',
+      email: 'jane@example.com',
+      link,
+    })
+
+    expect(mocks.webpush.sendNotification).toHaveBeenCalledTimes(1)
+    const [, payload] = mocks.webpush.sendNotification.mock.calls[0]
+    expect(JSON.parse(payload)).toMatchObject({ title: 'T', body: 'B', url: link })
+  })
+
   it('sends email via this process\'s SMTP transport', async () => {
     const mocks = makeMocks()
     mockDeps(mocks)
