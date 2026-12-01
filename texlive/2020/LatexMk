@@ -90,7 +90,7 @@ sub overleaf_report_slow_pngs {
     if (-f $fdb && open(my $fh, '<', $fdb)) {
         my $content = do { local $/; <$fh> };
         close($fh);
-        while (defined($content) && $content =~ /"([^"]\n]+\.png)"/g) {
+        while (defined($content) && $content =~ /"([^"\n]+\.png)"/g) {
             push @pngs, $1 unless $seen{$1}++;
         }
     }
