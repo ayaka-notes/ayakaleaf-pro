@@ -32,7 +32,15 @@ export const WordCountClient: FC = () => {
   // identity — with no guard it re-counts (warn/refresh/render) forever, a
   // React state-update loop. Guard per counted document: re-count on
   // document switch, never on pure identity churn.
-  const countedRef = useRef<string | DocumentContainer | null>(null)
+  // 2026-10 (PR #205 review): the key also covers the segmenter language so
+  // a language change re-counts instead of hitting the identity guard, and a
+  // FAILED count clears the guard so a later readiness change (file tree / doc
+  // path resolvable again) can retry instead of the error state staying stuck
+  // for the life of the open modal.
+  const countedRef = useRef<
+    | { doc: string | DocumentContainer; lang: string | null }
+    | null
+  >(null)
 
   const segmenters = useMemo(() => {
     return createSegmenters(spellCheckLanguage?.replace(/_/, '-'))
@@ -40,8 +48,12 @@ export const WordCountClient: FC = () => {
 
   useEffect(() => {
     if (currentDocument && segmenters) {
-      const countedKey = currentDocument.doc_id || currentDocument
-      if (countedRef.current === countedKey) {
+      const countedKey = {
+        doc: currentDocument.doc_id || currentDocument,
+        lang: spellCheckLanguage ?? null,
+      }
+      const prev = countedRef.current
+      if (prev && prev.doc === countedKey.doc && prev.lang === countedKey.lang) {
         return // identity churn only — do not re-count (loop guard)
       }
       countedRef.current = countedKey
@@ -106,12 +118,19 @@ export const WordCountClient: FC = () => {
             setData(data)
           } else {
             // no resolvable current file (e.g. a non-document tab) — surface
-            // the error state rather than spinning forever or rendering blank
+            // the error state rather than spinning forever or rendering blank.
+            // Clear the loop guard: the count did NOT succeed, so future effect
+            // runs (e.g. the file tree / doc path becoming resolvable) must be
+            // allowed to retry instead of returning at the guard above.
+            countedRef.current = null
             debugConsole.warn('word-count: no current file to count')
             setError(true)
           }
         })
         .catch(error => {
+          // Failed mid-count: same as above, keep retrying on readiness change
+          // rather than latching the error for the whole open session.
+          countedRef.current = null
           debugConsole.error(error)
           setError(true)
         })
