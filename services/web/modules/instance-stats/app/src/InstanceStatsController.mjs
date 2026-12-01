@@ -313,7 +313,7 @@ async function series(req, res, next) {
       source: 'collection',
       points: docs.map(d => ({
         day: d.day.getTime(),
-        values: (d.values || []).map(v =
+        values: (d.values || []).map(v =>
           v === null || v === undefined
             ? null
             : Math.round(v * scale * 100) / 100),
@@ -375,7 +375,7 @@ async function current(req, res, next) {
       const raw = doc ? doc.values : null
       const scale = (PROMQL[metric] && PROMQL[metric].scale) || 1
       values[metric] = raw
-        ? raw.map(v =
+        ? raw.map(v =>
             v === null || v === undefined
               ? null
               : Math.round(v * scale * 100) / 100)
