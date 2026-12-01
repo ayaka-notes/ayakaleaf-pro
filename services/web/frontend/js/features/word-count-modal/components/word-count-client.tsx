@@ -115,6 +115,10 @@ export const WordCountClient: FC = () => {
       countWords()
         .then(data => {
           if (data) {
+            // A successful (re)count also has to clear any earlier error,
+            // otherwise the render below shows WordCountError AND the fresh
+            // counts at the same time.
+            setError(false)
             setData(data)
           } else {
             // no resolvable current file (e.g. a non-document tab) — surface
@@ -125,6 +129,9 @@ export const WordCountClient: FC = () => {
             countedRef.current = null
             debugConsole.warn('word-count: no current file to count')
             setError(true)
+            // Drop any stale counts from a previously successful doc so the
+            // render doesn't show old data next to the error.
+            setData(null)
           }
         })
         .catch(error => {
@@ -133,6 +140,7 @@ export const WordCountClient: FC = () => {
           countedRef.current = null
           debugConsole.error(error)
           setError(true)
+          setData(null)
         })
         .finally(() => {
           setLoading(false)
@@ -143,6 +151,7 @@ export const WordCountClient: FC = () => {
       // state with the error view instead of an infinite spinner.
       debugConsole.warn('word-count: no open document available to count')
       setError(true)
+      setData(null)
       setLoading(false)
     }
   }, [
