@@ -301,13 +301,22 @@ async function series(req, res, next) {
       .sort({ day: 1 })
       .lean()
 
+    // The collection stores raw per-second I/O rates; the Prometheus path
+    // scales them to the UI's "per 10 min" units — apply the same scale here
+    // so both sources report identical units.
+    const scale = (PROMQL[metric] && PROMQL[metric].scale) || 1
+
     return res.status(200).json({
       metric,
       window,
       granularity,
+      source: 'collection',
       points: docs.map(d => ({
         day: d.day.getTime(),
-        values: d.values,
+        values: (d.values || []).map(v =
+          v === null || v === undefined
+            ? null
+            : Math.round(v * scale * 100) / 100),
       })),
     })
   } catch (err) {
@@ -363,7 +372,14 @@ async function current(req, res, next) {
       )
         .sort({ day: -1 })
         .lean()
-      values[metric] = doc ? doc.values : null
+      const raw = doc ? doc.values : null
+      const scale = (PROMQL[metric] && PROMQL[metric].scale) || 1
+      values[metric] = raw
+        ? raw.map(v =
+            v === null || v === undefined
+              ? null
+              : Math.round(v * scale * 100) / 100)
+        : null
       if (doc && (!asAt || doc.day > asAt)) asAt = doc.day
     }
     return res.status(200).json({ asAt, values, source: 'collection' })

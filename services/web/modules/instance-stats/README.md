@@ -37,7 +37,8 @@ metrics into 10-minute buckets (`granularity: '10m'`). Fast buckets are
 pruned after `INSTANCE_STATS_FAST_RETENTION_DAYS` (default 14).
 
 The Storage-tab S3/file metrics additionally reconstruct their history from
-S3 object `LastModified` dates on every daily run (cumulative series), so
+S3 object `LastModified` dates on the first collection run of each day
+(cumulative series), so
 "S3 buckets", "Top-10 projects" and "Large files" have real history even on
 day one. `file_count`/storage of the local data directory cannot be
 reconstructed.
@@ -167,9 +168,11 @@ Notes:
 */10 * * * * root bash /overleaf/cron/collect-fast-stats.sh >> /var/log/overleaf/cron-fast-stats.log 2>&1
 ```
 
-The daily job is idempotent (upserts today's bucket, refreshes S3 history
-for days without data). The fast job upserts the current 10-minute bucket
-and prunes old fast buckets.
+The stats job is idempotent (upserts today's bucket) and runs **hourly at
+:50** — cheap count-based stats refresh every hour, while the expensive full
+S3 bucket listing runs **once per day** (skipped when the day's S3 stats
+already exist). The fast job upserts the current 10-minute bucket and prunes
+old fast buckets.
 
 ## Manual helpers
 

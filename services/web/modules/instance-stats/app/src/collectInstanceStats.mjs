@@ -150,6 +150,18 @@ function cumulativeSeries(pairs, dayEnds) {
 }
 
 async function collectS3StorageAndHistory({ day, generatedAt }) {
+  // The full bucket listing is the expensive part. The collector runs hourly
+  // to keep the day's counts fresh; re-listing every hour would multiply the
+  // S3/API load for no benefit. If this day's S3-derived stats already exist,
+  // skip the listing (idempotent; first run of the day still collects).
+  const dayStats = await InstanceStat.find(
+    { statKey: { $in: ['s3_storage', 'top10_projects', 'file_sizes'] }, day },
+    { statKey: 1 }
+  ).lean()
+  if (dayStats.length === 3) {
+    logger.debug({ day }, 'S3 stats already collected for this day — skipping bucket listing')
+    return
+  }
   let entries
   try {
     entries = await listS3Objects()

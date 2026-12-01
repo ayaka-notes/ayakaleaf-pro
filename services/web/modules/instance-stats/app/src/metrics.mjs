@@ -95,6 +95,11 @@ export function registerInstanceStatsMetrics() {
   ])
   warmup.catch(() => {})
 
+  // One shared Redis client for the gauges (RedisWrapper.client() creates a
+  // NEW connection on every call — creating one per scrape would leak
+  // connections and shutdown drainers).
+  const redis = RedisWrapper.client('instance_stats')
+
   const db = () => mongoose.connection.db
 
   // --- live app statistics -------------------------------------------------
@@ -173,10 +178,9 @@ export function registerInstanceStatsMetrics() {
       jobs.push(
         (async () => {
           try {
-            const client = RedisWrapper.client('instance_stats')
             const [infoMemory, infoAof] = await Promise.all([
-              client.info('memory'),
-              client.info('persistence'),
+              redis.info('memory'),
+              redis.info('persistence'),
             ])
             set({ component: 'redis_ram' }, parseRedisInfoInt(infoMemory, 'used_memory'))
             set({ component: 'redis_disk' }, parseRedisInfoInt(infoAof, 'aof_current_size'))
