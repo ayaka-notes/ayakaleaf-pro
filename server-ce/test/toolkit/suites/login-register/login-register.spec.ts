@@ -1,6 +1,7 @@
 import { v4 as uuid } from 'uuid'
 import { setSuspended } from '../../../helpers/adminTools'
 import { expectOwnAuditEntry } from '../../../helpers/auditLog'
+import { currentUser } from '../../../helpers/auth'
 import { DEFAULT_PASSWORD, login } from '../../../helpers/login'
 import { resetRecaptchaMock, verifiedTokens } from '../../../helpers/recaptcha'
 import { postRegister, waitForRegisterSlot } from '../../../helpers/register'
@@ -144,11 +145,13 @@ describe('register', function () {
     cy.get('.navbar-right').should('not.exist')
   })
 
-  it('creates an account that can log in', function () {
+  it('creates an account with its name that can log in', function () {
     const email = `new-${uuid()}@example.com`
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(email)
+    cy.findByLabelText('First name').type('Ada')
+    cy.findByLabelText('Last name').type('Lovelace')
     cy.findByLabelText('password').type(DEFAULT_PASSWORD)
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.url().should('contain', '/login')
@@ -162,6 +165,12 @@ describe('register', function () {
     cy.findByLabelText('Password').type(DEFAULT_PASSWORD)
     cy.findByRole('button', { name: 'Login' }).click()
     cy.url().should('contain', '/project')
+    currentUser().then(user => {
+      expect([user.first_name, user.last_name]).to.deep.equal([
+        'Ada',
+        'Lovelace',
+      ])
+    })
 
     // the account is on its own audit log
     login(ADMIN_EMAIL)
