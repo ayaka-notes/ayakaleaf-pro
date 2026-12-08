@@ -75,14 +75,16 @@ describe('activation email of a sign up', function () {
 
   it('sends the activation email, whose link sets the password', function () {
     const email = `new-${uuid()}@example.com`
-    postRegister({ email }).its('status').should('equal', 200)
+    postRegister({ email, first_name: '', last_name: '' })
+      .its('status')
+      .should('equal', 200)
     waitForEmail(email).then(text => {
       cy.clearAllCookies()
       cy.visit(activationLink(text))
       cy.get('input[name="password"]').type(DEFAULT_PASSWORD)
       cy.findByRole('button', { name: 'Activate' }).click()
       cy.url().should('contain', '/project')
-      // no name was sent: core takes the start of the email
+      // the name was left empty: core takes the start of the email
       currentUser().its('first_name').should('equal', email.split('@')[0])
     })
   })

@@ -1,14 +1,10 @@
 import { v4 as uuid } from 'uuid'
 import { setSuspended } from '../../../helpers/adminTools'
-import { currentUser } from '../../../helpers/auth'
 import { expectOwnAuditEntry } from '../../../helpers/auditLog'
+import { currentUser } from '../../../helpers/auth'
 import { DEFAULT_PASSWORD, login } from '../../../helpers/login'
 import { resetRecaptchaMock, verifiedTokens } from '../../../helpers/recaptcha'
-import {
-  postRegister,
-  typeName,
-  waitForRegisterSlot,
-} from '../../../helpers/register'
+import { postRegister, waitForRegisterSlot } from '../../../helpers/register'
 import { postWithCsrf } from '../../../helpers/request'
 import { ADMIN_EMAIL, ensureUserExists } from '../../../helpers/users'
 
@@ -132,11 +128,9 @@ describe('register', function () {
     ensureUserExists(existingUser)
   })
 
-  it('shows email, name and password fields', function () {
+  it('shows email and password fields', function () {
     cy.visit('/register')
     cy.findByLabelText('email')
-    cy.findByLabelText('First name')
-    cy.findByLabelText('Last name')
     cy.findByLabelText('password')
     cy.findByRole('button', { name: 'Create account' })
   })
@@ -156,7 +150,8 @@ describe('register', function () {
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(email)
-    typeName()
+    cy.findByLabelText('First name').type('Ada')
+    cy.findByLabelText('Last name').type('Lovelace')
     cy.findByLabelText('password').type(DEFAULT_PASSWORD)
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.url().should('contain', '/login')
@@ -186,7 +181,6 @@ describe('register', function () {
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(`weak-${uuid()}@example.com`)
-    typeName()
     cy.findByLabelText('password').type('123456')
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.findByText('password is too short')
@@ -197,7 +191,6 @@ describe('register', function () {
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(`breached-${uuid()}@example.com`)
-    typeName()
     cy.findByLabelText('password').type('qwertyuiop')
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.findByText(/This password has been seen in a data breach/)

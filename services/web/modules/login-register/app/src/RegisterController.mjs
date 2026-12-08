@@ -90,10 +90,10 @@ export default {
           return next(error)
         }
         if (!existing) {
-          // core's function only takes the email
+          // core's function only takes the email, and makes a first name of it
           await User.updateOne(
             { _id: user._id },
-            { $set: { first_name, last_name } },
+            { $set: { first_name: first_name || undefined, last_name } },
             { runValidators: true }
           ).exec()
           logAccountCreated(req, user)

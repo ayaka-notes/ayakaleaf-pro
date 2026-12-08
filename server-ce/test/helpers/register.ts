@@ -5,12 +5,6 @@ import { postWithCsrf } from './request'
 // requests this waiter does not count.
 export const waitForRegisterSlot = createRateLimitWaiter(4, 60_000)
 
-// Both are required on the sign up form
-export function typeName(firstName = 'Ada', lastName = 'Lovelace') {
-  cy.findByLabelText('First name').type(firstName)
-  cy.findByLabelText('Last name').type(lastName)
-}
-
 export function postRegister(body: Record<string, string>) {
   waitForRegisterSlot()
   cy.visit('/register')
