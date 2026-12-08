@@ -20,6 +20,8 @@
   "link_to_x": "Länk till ditt __provider__ konto",
   "link_to_x_description": "Du måste ge __appName__ åtkomst till ditt __provider__ konto för att kunna synkronisera dina projekt.",
   "loading_x_repositories": "Laddar dina __provider__ repon",
+  "mcp_oauth_authorize_access": "__clientName__ kommer att kunna läsa och ändra dina projekt via MCP-servern, med dina behörigheter.",
+  "mcp_oauth_authorize_title": "Anslut __clientName__ till __appName__?",
   "mcp_server": "MCP-server",
   "mcp_server_connect_with_git_token": "Anslut en AI-klient med ett Git-autentiseringstoken.",
   "mcp_server_description": "Anslut AI-klienter till det här projektet.",

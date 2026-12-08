@@ -20,6 +20,8 @@
   "link_to_x": "建立与您的__provider__账户的关联",
   "link_to_x_description": "您需要授权 __appName__ 访问您的__provider__账户，从而允许我们同步您的项目。",
   "loading_x_repositories": "正在读取您的__provider__存储库",
+  "mcp_oauth_authorize_access": "__clientName__ 将能够以您的权限通过 MCP 服务器读取和修改您的项目。",
+  "mcp_oauth_authorize_title": "将 __clientName__ 连接到 __appName__？",
   "mcp_server": "MCP 服务器",
   "mcp_server_connect_with_git_token": "使用 Git 身份验证令牌连接 AI 客户端。",
   "mcp_server_description": "将 AI 客户端连接到此项目。",

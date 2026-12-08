@@ -1,0 +1,22 @@
+extends ../../../../app/views/layout-website-redesign
+
+block vars
+	- isWebsiteRedesign = true
+	- var suppressNavbar = true
+	- var suppressFooter = true
+
+block content
+	main#main-content.content.content-alt
+		.container
+			.col-lg-6.col-xl-4.m-auto
+				h1.h3 #{translate('mcp_oauth_authorize_title', {clientName: clientName})}
+				p #{translate('mcp_oauth_authorize_access', {clientName: clientName})}
+				p.small #{translate('signed_in_as_email', {email: email})}
+				form(name='mcpOAuthForm' action='/oauth/authorize' method='POST')
+					input(name='_csrf' type='hidden' value=csrfToken)
+					each value, key in params
+						if value != null
+							input(name=key type='hidden' value=value)
+					.d-flex.justify-content-between
+						button.btn.btn-primary(type='submit' name='allowed' value='true') #{translate('accept')}
+						button.btn.btn-secondary(type='submit' name='allowed' value='false') #{translate('cancel')}

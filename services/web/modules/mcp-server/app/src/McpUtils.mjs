@@ -226,6 +226,11 @@ export const rateLimiters = {
     points: 60,
     duration: 60,
   }),
+  // POST /oauth/token, by IP
+  oauthToken: new RateLimiter('mcp-oauth-token', {
+    points: 60,
+    duration: 60,
+  }),
 }
 
 // RateLimiterMiddleware.rateLimit for a tool handler
