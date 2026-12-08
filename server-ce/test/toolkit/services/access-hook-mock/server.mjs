@@ -5,17 +5,18 @@
 // Port 443 serves access-hook.example.com over TLS, see
 // services/lib/mock-server.mjs. Port 8080 is the control API for the tests
 // (http://access-hook-mock:8080/_mock/...): refuse and allow users, stop
-// answering, list the requests.
+// answering, give a user limits, list the requests.
 
 import { HttpError, listen, send } from './lib/mock-server.mjs'
 
 const TOKEN = process.env.ACCESS_HOOK_MOCK_TOKEN
 
-let requests, denied, down
+let requests, denied, features, down
 
 function reset() {
   requests = []
   denied = {}
+  features = {}
   down = false
 }
 reset()
@@ -33,7 +34,7 @@ const hook = [
       if (body.email in denied) {
         return send(res, 200, { action: 'deny', message: denied[body.email] })
       }
-      send(res, 200, { action: 'allow' })
+      send(res, 200, { action: 'allow', features: features[body.email] })
     },
   ],
 ]
@@ -62,6 +63,15 @@ const control = [
     /^\/_mock\/allow$/,
     ({ res, body }) => {
       delete denied[body.email]
+      send(res, 204)
+    },
+  ],
+  // Body: { email, features }, the limits that go with the allow
+  [
+    'POST',
+    /^\/_mock\/features$/,
+    ({ res, body }) => {
+      features[body.email] = body.features
       send(res, 204)
     },
   ],

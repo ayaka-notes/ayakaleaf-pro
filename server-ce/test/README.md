@@ -72,7 +72,8 @@ One folder per module in `toolkit/suites/`, named and nested like
   `toolkit/services/access-hook-mock`: asked at login and again after
   `ACCESS_HOOK_RECHECK_SECONDS`, a refused login with the webhook's message,
   a session ended and an MCP token refused after a deny, the last answer kept
-  while the webhook fails, and admins who are never asked.
+  while the webhook fails, the limits of an allow, and admins who are never
+  asked.
 - `oauth2-server/` – the Git authentication tokens in the settings: generating,
   the token shown once, the table with its dates and last use, cancelling and
   deleting, the 10 token limit, and the API behind it: one year validity, no

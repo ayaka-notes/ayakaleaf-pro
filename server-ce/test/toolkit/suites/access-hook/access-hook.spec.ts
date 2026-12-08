@@ -3,6 +3,7 @@ import { createGitToken } from '../../../helpers/git'
 import { DEFAULT_PASSWORD, login } from '../../../helpers/login'
 import { createProject, projectName } from '../../../helpers/project'
 import { postWithCsrf } from '../../../helpers/request'
+import { storedFeatures } from '../../../helpers/adminTools'
 import { ADMIN_EMAIL, ensureUserExists } from '../../../helpers/users'
 
 // The access webhook (ACCESS_HOOK_URL in variables.env): Overleaf asks
@@ -154,6 +155,31 @@ describe('Access webhook', function () {
     mock('down', { down: false })
     submitLogin(newcomer)
     cy.url().should('contain', '/project')
+  })
+
+  it('gives the user the limits that come with an allow', function () {
+    mock('features', {
+      email: member,
+      features: { compileTimeout: 42, aiEnabled: false },
+    })
+    submitLogin(member)
+    cy.url().should('contain', '/project')
+    login(ADMIN_EMAIL)
+    storedFeatures(member).its('compileTimeout').should('equal', 42)
+    cy.get('meta[name="ol-adminUser"]')
+      .invoke('attr', 'content')
+      .then(content => JSON.parse(content as string).user.aiEnabled)
+      .should('equal', false)
+
+    // the next answer changes them again
+    mock('features', {
+      email: member,
+      features: { compileTimeout: 180, aiEnabled: true },
+    })
+    submitLogin(member)
+    cy.url().should('contain', '/project')
+    login(ADMIN_EMAIL)
+    storedFeatures(member).its('compileTimeout').should('equal', 180)
   })
 
   it('never asks for an admin', function () {
