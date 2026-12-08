@@ -97,7 +97,7 @@ export default {
       if (error.message !== 'EmailAlreadyRegistered') return next(error)
     }
     UserRegistrationHandler.registerNewUserAndSendActivationEmail(
-      email,
+      EmailHelper.parseEmail(email), // as the account has it, in lower case
       (error, user, setNewPasswordUrl) => {
         if (error != null) {
           return next(error)

@@ -47,17 +47,6 @@ block content
 										| #{translate('reset_password_link')}
 								+customFormMessageNewStyle('password-compromised')
 									| !{translate('password_compromised_try_again_or_use_known_device_or_reset', {}, [{name: 'a', attrs: {href: 'https://haveibeenpwned.com/passwords', rel: 'noopener noreferrer', target: '_blank'}}, {name: 'a', attrs: {href: '/user/password/reset', target: '_blank'}}])}.
-								.form-group.form-group-ds
-									label(for='emailField') #{translate("email")}
-									input.form-control.form-control-ds.form-control-lg(
-										aria-label="email"
-										type='email',
-										name='email',
-										placeholder=translate("email"),
-										required,
-										autocomplete="username",
-										autofocus
-									)
 								.row.gx-3
 									.col-sm-6
 										.form-group.form-group-ds
@@ -66,7 +55,8 @@ block content
 												name='first_name',
 												placeholder=translate("first_name"),
 												maxlength='255',
-												autocomplete="given-name"
+												autocomplete="given-name",
+												autofocus
 											)
 									.col-sm-6
 										.form-group.form-group-ds
@@ -77,6 +67,16 @@ block content
 												maxlength='255',
 												autocomplete="family-name"
 											)
+								.form-group.form-group-ds
+									label(for='emailField') #{translate("email")}
+									input.form-control.form-control-ds.form-control-lg(
+										aria-label="email"
+										type='email',
+										name='email',
+										placeholder=translate("email"),
+										required,
+										autocomplete="username"
+									)
 								if showPasswordField
 									.form-group.form-group-ds
 										label(for='passwordField') #{translate("password")}

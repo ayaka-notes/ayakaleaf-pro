@@ -75,7 +75,8 @@ describe('activation email of a sign up', function () {
 
   it('sends the activation email, whose link sets the password', function () {
     const email = `new-${uuid()}@example.com`
-    postRegister({ email, first_name: '', last_name: '' })
+    // in upper case, the account has it in lower case
+    postRegister({ email: email.toUpperCase(), first_name: '', last_name: '' })
       .its('status')
       .should('equal', 200)
     waitForEmail(email).then(text => {
