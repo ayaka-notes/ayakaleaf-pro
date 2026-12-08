@@ -222,6 +222,10 @@ export const rateLimiters = {
     points: 30,
     duration: 60,
   }),
+  listProjects: new RateLimiter('mcp-list-projects', {
+    points: 60,
+    duration: 60,
+  }),
 }
 
 // RateLimiterMiddleware.rateLimit for a tool handler
