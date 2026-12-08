@@ -90,12 +90,12 @@ describe('activation email of a sign up', function () {
     })
   })
 
-  it('signs up without the name when it is too long', function () {
+  it('refuses a name that is too long, as the account settings do', function () {
     const email = `long-${uuid()}@example.com`
     postRegister({ email, first_name: 'a'.repeat(256) })
       .its('status')
-      .should('equal', 200)
-    waitForEmail(email).should('contain', '/user/activate?token=')
+      .should('equal', 400)
+    emailsTo(email).should('be.empty')
   })
 
   it('signs up when the email cannot be sent, and sends it on the next try', function () {

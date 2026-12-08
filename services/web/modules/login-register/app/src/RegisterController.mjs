@@ -8,6 +8,7 @@ import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogH
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import { User } from '../../../../app/src/models/User.mjs'
 import { sanitizeControlCharacters } from '../../../../app/src/infrastructure/Sanitize.mjs'
+import { parseReq, z } from '../../../../app/src/infrastructure/Validation.mjs'
 
 // The new account goes on its own audit log, as an account made at a first
 // SSO login: nobody else asked for it
@@ -21,7 +22,14 @@ function logAccountCreated(req, user) {
   )
 }
 
-// As the account settings save a name
+// As the account settings check and save a name
+const nameSchema = z.object({
+  body: z.object({
+    first_name: z.string().max(255).nullish(),
+    last_name: z.string().max(255).nullish(),
+  }),
+})
+
 function cleanName(name) {
   if (typeof name === 'string') return sanitizeControlCharacters(name).trim()
 }
@@ -60,7 +68,8 @@ export default {
 
   // Deal with user registration requests via email
   async registerWithEmail(req, res, next) {
-    const { email, first_name, last_name } = req.body
+    const { email } = req.body
+    const { first_name, last_name } = parseReq(req, nameSchema).body
     if (email == null || email === '') {
       return res.sendStatus(422) // Unprocessable Entity
     }
@@ -123,7 +132,8 @@ export default {
 
   // Deal with user registration requests via username and password
   async registerWithUsernameAndPassword(req, res, next) {
-    const { email, password, first_name, last_name } = req.body
+    const { email, password } = req.body
+    const { first_name, last_name } = parseReq(req, nameSchema).body
     if (email == null || email === '' || password == null || password === '') {
       return res.sendStatus(422) // Unprocessable Entity
     }

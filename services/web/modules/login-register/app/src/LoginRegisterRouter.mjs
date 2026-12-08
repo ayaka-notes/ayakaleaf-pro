@@ -1,5 +1,6 @@
 import logger from "@overleaf/logger"
 import Settings from "@overleaf/settings"
+import { expressify } from "@overleaf/promise-utils"
 import RegisterController from './RegisterController.mjs'
 import LoginController, { localLoginDisabled } from "./LoginController.mjs"
 import AuthenticationController from '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
@@ -43,7 +44,7 @@ export default {
           '/register',
           RateLimiterMiddleware.rateLimit(registrationRateLimiters.postRegister),
           CaptchaMiddleware.validateCaptcha('register'),
-          RegisterController.registerWithUsernameAndPassword
+          expressify(RegisterController.registerWithUsernameAndPassword)
         )
       }
       else if (allowedRegistrationDomain != null && allowedRegistrationDomain.startsWith('@')) {
@@ -51,7 +52,7 @@ export default {
           '/register',
           RateLimiterMiddleware.rateLimit(registrationRateLimiters.postRegister),
           CaptchaMiddleware.validateCaptcha('register'),
-          RegisterController.registerWithEmail
+          expressify(RegisterController.registerWithEmail)
         )
       }
       AuthenticationController.addEndpointToLoginWhitelist('/register')
