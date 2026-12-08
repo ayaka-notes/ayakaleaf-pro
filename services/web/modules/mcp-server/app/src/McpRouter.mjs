@@ -71,6 +71,18 @@ export default {
       McpOAuth.token
     )
 
+    // The clients a user connected, in the account settings
+    webRouter.get(
+      '/oauth/mcp/connections',
+      AuthenticationController.requireLogin(),
+      McpOAuth.listConnections
+    )
+    webRouter.delete(
+      '/oauth/mcp/connections/:client_id',
+      AuthenticationController.requireLogin(),
+      McpOAuth.disconnect
+    )
+
     // Links handed out by get_output_file_link, the token authorizes them
     publicApiRouter.get(
       '/project/:project_id/mcp/download/:token',

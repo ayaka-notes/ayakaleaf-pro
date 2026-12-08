@@ -20,6 +20,8 @@
   "link_to_x": "建立与您的__provider__账户的关联",
   "link_to_x_description": "您需要授权 __appName__ 访问您的__provider__账户，从而允许我们同步您的项目。",
   "loading_x_repositories": "正在读取您的__provider__存储库",
+  "mcp_connections": "已连接的 AI 客户端",
+  "mcp_connections_info": "这些客户端可以以您的权限通过 MCP 服务器读取和修改您的项目。取消关联某个客户端即可终止其访问。",
   "mcp_oauth_authorize_access": "__clientName__ 将能够以您的权限通过 MCP 服务器读取和修改您的项目。",
   "mcp_oauth_authorize_title": "将 __clientName__ 连接到 __appName__？",
   "mcp_server": "MCP 服务器",

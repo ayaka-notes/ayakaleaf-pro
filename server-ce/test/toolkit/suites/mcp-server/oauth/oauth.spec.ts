@@ -201,6 +201,32 @@ describe('OAuth for MCP clients', function () {
     })
   })
 
+  it('lists the client in the account settings, and unlinks it', function () {
+    authorize(true).then(redirect => {
+      codeForToken(redirect.searchParams.get('code') as string).then(
+        response => {
+          const { access_token: accessToken, refresh_token: refreshToken } =
+            response.body
+          mcp('/mcp', accessToken).its('status').should('equal', 200)
+
+          cy.visit('/user/settings')
+          cy.contains('.settings-widget-container', 'Connected AI clients')
+            .should('contain.text', 'E2E Chat')
+            .findByRole('button', { name: 'Unlink' })
+            .click()
+          cy.findByRole('heading', { name: 'Connected AI clients' }).should(
+            'not.exist'
+          )
+
+          mcp('/mcp', accessToken).its('status').should('equal', 401)
+          token({ grant_type: 'refresh_token', refresh_token: refreshToken })
+            .its('status')
+            .should('equal', 400)
+        }
+      )
+    })
+  })
+
   it('sends the client an error when the user cancels', function () {
     authorize(false).then(redirect => {
       expect(redirect.origin + redirect.pathname).to.equal(REDIRECT_URI)

@@ -20,6 +20,8 @@
   "link_to_x": "Länk till ditt __provider__ konto",
   "link_to_x_description": "Du måste ge __appName__ åtkomst till ditt __provider__ konto för att kunna synkronisera dina projekt.",
   "loading_x_repositories": "Laddar dina __provider__ repon",
+  "mcp_connections": "Anslutna AI-klienter",
+  "mcp_connections_info": "Dessa klienter kan läsa och ändra dina projekt via MCP-servern, med dina behörigheter. Koppla bort en klient för att avsluta dess åtkomst.",
   "mcp_oauth_authorize_access": "__clientName__ kommer att kunna läsa och ändra dina projekt via MCP-servern, med dina behörigheter.",
   "mcp_oauth_authorize_title": "Anslut __clientName__ till __appName__?",
   "mcp_server": "MCP-server",

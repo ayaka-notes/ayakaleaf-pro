@@ -20,6 +20,8 @@
   "link_to_x": "Verbinde mit deinem __provider__-Nutzerkonto",
   "link_to_x_description": "Du musst __appName__ erlauben, auf dein __provider__-Nutzerkonto zuzugreifen und deine Projekte zu synchronisieren.",
   "loading_x_repositories": "Deine __provider__-Repositories werden geladen",
+  "mcp_connections": "Verbundene KI-Clients",
+  "mcp_connections_info": "Diese Clients können über den MCP-Server deine Projekte mit deinen Rechten lesen und ändern. Trenne einen Client, um seinen Zugriff zu beenden.",
   "mcp_oauth_authorize_access": "__clientName__ kann dann über den MCP-Server deine Projekte mit deinen Rechten lesen und ändern.",
   "mcp_oauth_authorize_title": "__clientName__ mit __appName__ verbinden?",
   "mcp_server": "MCP-Server",
