@@ -33,7 +33,8 @@ describe('register open to any domain with an activation email', function () {
 
   it('signs up any domain, whose activation link sets the password', function () {
     const email = `new-${uuid()}@any-domain.test`
-    postRegister({ email, first_name: 'Ada', last_name: 'Lovelace' })
+    // a zero width space, which the account settings show as text too
+    postRegister({ email, first_name: ' Ada ', last_name: 'Love\u200Blace' })
       .its('status')
       .should('equal', 200)
     waitForEmail(email).then(text => {
@@ -45,7 +46,7 @@ describe('register open to any domain with an activation email', function () {
       currentUser().then(user => {
         expect([user.first_name, user.last_name]).to.deep.equal([
           'Ada',
-          'Lovelace',
+          'Love\\u200blace',
         ])
       })
     })

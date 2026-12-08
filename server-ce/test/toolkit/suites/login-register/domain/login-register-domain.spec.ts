@@ -89,6 +89,14 @@ describe('activation email of a sign up', function () {
     })
   })
 
+  it('creates no account when the name is too long', function () {
+    const email = `long-${uuid()}@example.com`
+    postRegister({ email, first_name: 'a'.repeat(256) })
+      .its('status')
+      .should('equal', 500)
+    emailsTo(email).should('have.length', 0)
+  })
+
   it('signs up when the email cannot be sent, and sends it on the next try', function () {
     const email = `refused-${uuid()}@example.com`
     refuseEmails(true)
