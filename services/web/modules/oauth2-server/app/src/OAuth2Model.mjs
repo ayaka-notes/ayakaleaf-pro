@@ -22,9 +22,6 @@ const toScopeArray = val =>
  * OAuth2 Model implementation for @node-oauth/oauth2-server
  * This implements the required interface for the OAuth2 server
  */
-// The tokens issued through the OAuth2 flows
-export const OAUTH_TOKEN_TYPE = 'oauth_access_token'
-
 class OAuth2Model {
   /**
    * Get access token from the database
@@ -233,8 +230,6 @@ class OAuth2Model {
   async saveToken(token, client, user) {
     const tokenData = {
       accessToken: SecretsHelper.hashSecret(token.accessToken),
-      // apart from the personal access tokens, which git-bridge accepts
-      type: OAUTH_TOKEN_TYPE,
       accessTokenExpiresAt: token.accessTokenExpiresAt,
       scope: token.scope,
       oauthApplication_id: null,

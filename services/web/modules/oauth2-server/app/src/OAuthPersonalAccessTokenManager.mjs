@@ -104,13 +104,11 @@ const PersonalAccessTokenManager = {
         return result
     },
 
-    // Verify a personal access token: git-bridge asks /oauth/token/info and
-    // checks no scope, so only Git authentication tokens may pass here, not
-    // the tokens the OAuth2 server issues to applications
+    // Verify a personal access token
     async verifyToken(accessToken) {
         let query = {
             accessToken: SecretsHelper.hashSecret(accessToken),
-            type: 'personal_access_token',
+            type: 'personal_access_token'
         }
 
         let token = await db.oauthAccessTokens.findOne(query)
