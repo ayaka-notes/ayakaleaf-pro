@@ -6,7 +6,11 @@ import {
   stubRecaptcha,
   verifiedTokens,
 } from '../../../../helpers/recaptcha'
-import { postRegister, waitForRegisterSlot } from '../../../../helpers/register'
+import {
+  postRegister,
+  typeName,
+  waitForRegisterSlot,
+} from '../../../../helpers/register'
 import { postWithCsrf } from '../../../../helpers/request'
 import { ensureUserExists } from '../../../../helpers/users'
 
@@ -104,6 +108,7 @@ describe('register with captcha', function () {
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(email)
+    typeName()
     cy.findByLabelText('password').type(DEFAULT_PASSWORD)
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.url().should('contain', '/login')
@@ -115,6 +120,7 @@ describe('register with captcha', function () {
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(`robot-${uuid()}@example.com`)
+    typeName()
     cy.findByLabelText('password').type(DEFAULT_PASSWORD)
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.findByText(ROBOT_ERROR)

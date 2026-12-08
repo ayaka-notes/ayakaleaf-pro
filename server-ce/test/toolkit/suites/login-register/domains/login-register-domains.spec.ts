@@ -16,7 +16,7 @@ function expectDomainNotAllowed(email: string) {
 }
 
 describe('register restricted to a list of domains', function () {
-  it('shows only the email field', function () {
+  it('shows no password field', function () {
     cy.visit('/register')
     cy.findByLabelText('email')
     cy.findByLabelText('password').should('not.exist')

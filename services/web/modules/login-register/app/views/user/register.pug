@@ -58,25 +58,27 @@ block content
 										autocomplete="username",
 										autofocus
 									)
-								if requireName
-									.form-group.form-group-ds
-										label(for='registrationFirstName') #{translate('first_name')}
-										input#registrationFirstName.form-control.form-control-ds.form-control-lg(
-											type='text'
-											name='first_name'
-											autocomplete='given-name'
-											maxlength=maxNameLength
-											required
-										)
-									.form-group.form-group-ds
-										label(for='registrationLastName') #{translate('last_name')}
-										input#registrationLastName.form-control.form-control-ds.form-control-lg(
-											type='text'
-											name='last_name'
-											autocomplete='family-name'
-											maxlength=maxNameLength
-											required
-										)
+								.row.gx-3
+									.col-sm-6
+										.form-group.form-group-ds
+											label(for='firstNameField') #{translate("first_name")}
+											input#firstNameField.form-control.form-control-ds.form-control-lg(
+												name='first_name',
+												placeholder=translate("first_name"),
+												required,
+												maxlength='255',
+												autocomplete="given-name"
+											)
+									.col-sm-6
+										.form-group.form-group-ds
+											label(for='lastNameField') #{translate("last_name")}
+											input#lastNameField.form-control.form-control-ds.form-control-lg(
+												name='last_name',
+												placeholder=translate("last_name"),
+												required,
+												maxlength='255',
+												autocomplete="family-name"
+											)
 								if showPasswordField
 									.form-group.form-group-ds
 										label(for='passwordField') #{translate("password")}

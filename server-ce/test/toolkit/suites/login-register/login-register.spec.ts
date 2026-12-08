@@ -1,9 +1,14 @@
 import { v4 as uuid } from 'uuid'
 import { setSuspended } from '../../../helpers/adminTools'
+import { currentUser } from '../../../helpers/auth'
 import { expectOwnAuditEntry } from '../../../helpers/auditLog'
 import { DEFAULT_PASSWORD, login } from '../../../helpers/login'
 import { resetRecaptchaMock, verifiedTokens } from '../../../helpers/recaptcha'
-import { postRegister, waitForRegisterSlot } from '../../../helpers/register'
+import {
+  postRegister,
+  typeName,
+  waitForRegisterSlot,
+} from '../../../helpers/register'
 import { postWithCsrf } from '../../../helpers/request'
 import { ADMIN_EMAIL, ensureUserExists } from '../../../helpers/users'
 
@@ -127,9 +132,11 @@ describe('register', function () {
     ensureUserExists(existingUser)
   })
 
-  it('shows email and password fields', function () {
+  it('shows email, name and password fields', function () {
     cy.visit('/register')
     cy.findByLabelText('email')
+    cy.findByLabelText('First name')
+    cy.findByLabelText('Last name')
     cy.findByLabelText('password')
     cy.findByRole('button', { name: 'Create account' })
   })
@@ -144,11 +151,12 @@ describe('register', function () {
     cy.get('.navbar-right').should('not.exist')
   })
 
-  it('creates an account that can log in', function () {
+  it('creates an account with its name that can log in', function () {
     const email = `new-${uuid()}@example.com`
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(email)
+    typeName()
     cy.findByLabelText('password').type(DEFAULT_PASSWORD)
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.url().should('contain', '/login')
@@ -162,6 +170,12 @@ describe('register', function () {
     cy.findByLabelText('Password').type(DEFAULT_PASSWORD)
     cy.findByRole('button', { name: 'Login' }).click()
     cy.url().should('contain', '/project')
+    currentUser().then(user => {
+      expect([user.first_name, user.last_name]).to.deep.equal([
+        'Ada',
+        'Lovelace',
+      ])
+    })
 
     // the account is on its own audit log
     login(ADMIN_EMAIL)
@@ -172,6 +186,7 @@ describe('register', function () {
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(`weak-${uuid()}@example.com`)
+    typeName()
     cy.findByLabelText('password').type('123456')
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.findByText('password is too short')
@@ -182,6 +197,7 @@ describe('register', function () {
     waitForRegisterSlot()
     cy.visit('/register')
     cy.findByLabelText('email').type(`breached-${uuid()}@example.com`)
+    typeName()
     cy.findByLabelText('password').type('qwertyuiop')
     cy.findByRole('button', { name: 'Create account' }).click()
     cy.findByText(/This password has been seen in a data breach/)

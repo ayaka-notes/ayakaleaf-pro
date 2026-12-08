@@ -6,11 +6,7 @@ import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
 import HaveIBeenPwned from '../../../../app/src/Features/Authentication/HaveIBeenPwned.mjs'
 import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
-import { sanitizeControlCharacters } from '../../../../app/src/infrastructure/Sanitize.mjs'
 import { User } from '../../../../app/src/models/User.mjs'
-
-// core's User model holds at most this
-const MAX_NAME_LENGTH = 255
 
 // The new account goes on its own audit log, as an account made at a first
 // SSO login: nobody else asked for it
@@ -39,31 +35,6 @@ function isAllowedDomain(domain) {
     })
 }
 
-function requireRegistrationName() {
-  return process.env.OVERLEAF_REQUIRE_REGISTRATION_NAME === 'true'
-}
-
-function readRegistrationName(req, res) {
-  if (!requireRegistrationName()) return {}
-
-  const name = {}
-  for (const field of ['first_name', 'last_name']) {
-    const value = req.body[field]
-    const trimmed = typeof value === 'string' ? value.trim() : ''
-    const normalized = sanitizeControlCharacters(trimmed)
-    if (!normalized || normalized.length > MAX_NAME_LENGTH) {
-      const t = req.i18n.translate
-      const error = normalized ? 'invalid_request' : 'this_field_is_required'
-      res.status(400).json({
-        message: { type: 'error', text: `${t(field)}: ${t(error)}` },
-      })
-      return null
-    }
-    name[field] = normalized
-  }
-  return name
-}
-
 export default {
   async registerPage(req, res, next) {
     // Check if the user is already logged in
@@ -77,20 +48,16 @@ export default {
     const __dirname = Path.dirname(new URL(import.meta.url).pathname)
     res.render(Path.resolve(__dirname, '../views/user/register'), {
       showPasswordField,
-      requireName: requireRegistrationName(),
-      maxNameLength: MAX_NAME_LENGTH,
       csrfToken: req.csrfToken(),
     })
   },
 
   // Deal with user registration requests via email
   async registerWithEmail(req, res, next) {
-    const { email } = req.body
+    const { email, first_name, last_name } = req.body
     if (email == null || email === '') {
       return res.sendStatus(422) // Unprocessable Entity
     }
-    const name = readRegistrationName(req, res)
-    if (name == null) return
 
     // Validate email format before attempting to register the user
     const invalidEmail = AuthenticationManager.validateEmail(email)
@@ -116,32 +83,34 @@ export default {
       EmailHelper.parseEmail(email),
       { _id: 1 }
     )
-    try {
-      const { user } =
-        await UserRegistrationHandler.promises.registerNewUserAndSendActivationEmail(
-          email
-        )
-      if (!existing) {
-        // core's function only takes the email
-        await User.updateOne({ _id: user._id }, { $set: name }).exec()
-        logAccountCreated(req, user)
+    UserRegistrationHandler.registerNewUserAndSendActivationEmail(
+      email,
+      async (error, user, setNewPasswordUrl) => {
+        if (error != null) {
+          return next(error)
+        }
+        if (!existing) {
+          // core's function only takes the email
+          await User.updateOne(
+            { _id: user._id },
+            { $set: { first_name, last_name } },
+            { runValidators: true }
+          ).exec()
+          logAccountCreated(req, user)
+        }
+        return res.status(200).json({
+          message: 'Registration successful. Please check your email to activate your account.',
+        })
       }
-    } catch (error) {
-      return next(error)
-    }
-    return res.status(200).json({
-      message: 'Registration successful. Please check your email to activate your account.',
-    })
+    )
   },
 
   // Deal with user registration requests via username and password
   async registerWithUsernameAndPassword(req, res, next) {
-    const { email, password } = req.body
+    const { email, password, first_name, last_name } = req.body
     if (email == null || email === '' || password == null || password === '') {
       return res.sendStatus(422) // Unprocessable Entity
     }
-    const name = readRegistrationName(req, res)
-    if (name == null) return
 
     // Validate email and password format before attempting to register the user
     const invalidEmail = AuthenticationManager.validateEmail(email)
@@ -185,8 +154,9 @@ export default {
     const userDetails = {
       email: email,
       password: password,
+      first_name,
+      last_name,
       analyticsId: crypto.randomUUID(),
-      ...name,
     }
 
     UserRegistrationHandler.registerNewUser(

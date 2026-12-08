@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid'
 import { auditEntries } from '../../../../helpers/auditLog'
+import { currentUser } from '../../../../helpers/auth'
 import { DEFAULT_PASSWORD, login } from '../../../../helpers/login'
 import {
   activationLink,
@@ -15,7 +16,7 @@ import { ADMIN_EMAIL, ensureAdminExists } from '../../../../helpers/users'
 // sends an activation email, through Mailpit (services/mailpit).
 
 describe('register restricted to a domain', function () {
-  it('shows only the email field', function () {
+  it('shows no password field', function () {
     cy.visit('/register')
     cy.findByLabelText('email')
     cy.findByLabelText('password').should('not.exist')
@@ -81,6 +82,8 @@ describe('activation email of a sign up', function () {
       cy.get('input[name="password"]').type(DEFAULT_PASSWORD)
       cy.findByRole('button', { name: 'Activate' }).click()
       cy.url().should('contain', '/project')
+      // no name was sent: core takes the start of the email
+      currentUser().its('first_name').should('equal', email.split('@')[0])
     })
   })
 
