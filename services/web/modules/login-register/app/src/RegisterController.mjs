@@ -7,7 +7,10 @@ import HaveIBeenPwned from '../../../../app/src/Features/Authentication/HaveIBee
 import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import { sanitizeControlCharacters } from '../../../../app/src/infrastructure/Sanitize.mjs'
-import { MAX_NAME_LENGTH } from '../../../../app/src/models/User.mjs'
+import { User } from '../../../../app/src/models/User.mjs'
+
+// core's User model holds at most this
+const MAX_NAME_LENGTH = 255
 
 // The new account goes on its own audit log, as an account made at a first
 // SSO login: nobody else asked for it
@@ -113,19 +116,22 @@ export default {
       EmailHelper.parseEmail(email),
       { _id: 1 }
     )
-    UserRegistrationHandler.registerNewUserAndSendActivationEmail(
-      email,
-      name,
-      (error, user, setNewPasswordUrl) => {
-        if (error != null) {
-          return next(error)
-        }
-        if (!existing) logAccountCreated(req, user)
-        return res.status(200).json({
-          message: 'Registration successful. Please check your email to activate your account.',
-        })
+    try {
+      const { user } =
+        await UserRegistrationHandler.promises.registerNewUserAndSendActivationEmail(
+          email
+        )
+      if (!existing) {
+        // core's function only takes the email
+        await User.updateOne({ _id: user._id }, { $set: name }).exec()
+        logAccountCreated(req, user)
       }
-    )
+    } catch (error) {
+      return next(error)
+    }
+    return res.status(200).json({
+      message: 'Registration successful. Please check your email to activate your account.',
+    })
   },
 
   // Deal with user registration requests via username and password
