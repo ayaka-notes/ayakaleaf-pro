@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Usage: services/access-hook-mock/bin/prepare
+#
+# Runs before the toolkit's bin/up. Writes the mock's certificate for
+# access-hook.example.com, puts its CA into data/overleaf/certs/ where the
+# suite's NODE_EXTRA_CA_CERTS points, and gives the mock the token the suite
+# sets as ACCESS_HOOK_TOKEN.
+#
+# Expects TOOLKIT_DIR in the environment.
+
+set -euo pipefail
+
+services="$(cd "$(dirname "$0")/../.." && pwd)"
+state="$TOOLKIT_DIR/services/access-hook-mock"
+
+"$services/lib/make-tls" "$state" access-hook.example.com
+mkdir -p "$TOOLKIT_DIR/data/overleaf/certs"
+cp "$state/ca.crt" "$TOOLKIT_DIR/data/overleaf/certs/access-hook-mock-ca.pem"
+
+cat >"$state/mock.env" <<ENV
+ACCESS_HOOK_MOCK_TOKEN=e2e-access-hook-token
+ENV

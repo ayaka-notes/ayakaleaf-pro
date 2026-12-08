@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Usage: services/access-hook-mock/bin/up
+#
+# Runs after the toolkit's bin/up, once its network exists. Starts the mock as
+# access-hook.example.com, and as access-hook-mock for the control API.
+#
+# Expects TOOLKIT_DIR and TOOLKIT_NETWORK in the environment.
+
+exec "$(dirname "$0")/../../lib/start-mock" access-hook-mock access-hook.example.com
