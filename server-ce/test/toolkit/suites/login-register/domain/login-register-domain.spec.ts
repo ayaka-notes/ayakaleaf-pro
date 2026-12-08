@@ -90,12 +90,12 @@ describe('activation email of a sign up', function () {
     })
   })
 
-  it('creates no account when the name is too long', function () {
+  it('signs up without the name when it is too long', function () {
     const email = `long-${uuid()}@example.com`
     postRegister({ email, first_name: 'a'.repeat(256) })
       .its('status')
-      .should('equal', 500)
-    emailsTo(email).should('have.length', 0)
+      .should('equal', 200)
+    waitForEmail(email).should('contain', '/user/activate?token=')
   })
 
   it('signs up when the email cannot be sent, and sends it on the next try', function () {
@@ -106,7 +106,9 @@ describe('activation email of a sign up', function () {
 
     // Signing up again sends the activation email of the account
     refuseEmails(false)
-    postRegister({ email }).its('status').should('equal', 200)
+    postRegister({ email: email.toUpperCase() })
+      .its('status')
+      .should('equal', 200)
     waitForEmail(email).should('contain', '/user/activate?token=')
 
     // the account is on its own audit log once: the second sign up only sent
