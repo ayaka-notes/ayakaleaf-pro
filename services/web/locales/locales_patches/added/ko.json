@@ -20,6 +20,8 @@
   "link_to_x": "__provider__ 계정에 연결하기",
   "link_to_x_description": "프로젝트를 동기화할 수 있도록 __provider__ 계정에 접속할 수 있는 __appName__ 권한이 필요합니다.",
   "loading_x_repositories": "__provider__ 저장소를 불러오는 중입니다",
+  "mcp_connections": "연결된 AI 클라이언트",
+  "mcp_connections_info": "이 클라이언트들은 MCP 서버를 통해 사용자의 권한으로 프로젝트를 읽고 변경할 수 있습니다. 클라이언트의 연결을 해제하면 접근이 종료됩니다.",
   "mcp_oauth_authorize_access": "__clientName__이(가) MCP 서버를 통해 사용자의 권한으로 프로젝트를 읽고 변경할 수 있게 됩니다.",
   "mcp_oauth_authorize_title": "__clientName__을(를) __appName__에 연결하시겠습니까?",
   "mcp_server": "MCP 서버",

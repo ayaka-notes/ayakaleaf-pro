@@ -20,6 +20,8 @@
   "link_to_x": "Link to your __provider__ account",
   "link_to_x_description": "You need to authorise __appName__ to access your __provider__ account to allow us to sync your projects.",
   "loading_x_repositories": "Loading your __provider__ repositories",
+  "mcp_connections": "Connected AI clients",
+  "mcp_connections_info": "These clients can read and change your projects through the MCP server, with your permissions. Unlink a client to end its access.",
   "mcp_oauth_authorize_access": "__clientName__ will be able to read and change your projects through the MCP server, with your permissions.",
   "mcp_oauth_authorize_title": "Connect __clientName__ to __appName__?",
   "mcp_server": "MCP server",

@@ -208,6 +208,65 @@ async function token(req, res) {
   res.set(response.headers).status(response.status).json(response.body)
 }
 
+// The clients the user connected, for the account settings
+async function listConnections(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const apps = await OauthApplication.find({ scopes: SCOPE }, { id: 1, name: 1 })
+    .lean()
+    .exec()
+  const connections = []
+  for (const app of apps) {
+    // a connection lasts as long as its refresh token
+    const tokens = await OauthAccessToken.find(
+      {
+        user_id: userId,
+        oauthApplication_id: app._id,
+        refreshTokenExpiresAt: { $gt: new Date() },
+      },
+      { createdAt: 1, lastUsedAt: 1 }
+    )
+      .lean()
+      .exec()
+    if (tokens.length === 0) continue
+    connections.push({
+      clientId: app.id,
+      name: app.name,
+      lastUsedAt: new Date(
+        Math.max(...tokens.map(token => token.lastUsedAt ?? token.createdAt))
+      ),
+    })
+  }
+  res.json(connections)
+}
+
+// Disconnects a client: its tokens for the user
+async function disconnect(req, res) {
+  const { params } = parseReq(
+    req,
+    z.object({ params: z.object({ client_id: z.string() }) })
+  )
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const app = await OauthApplication.findOne(
+    { id: params.client_id, scopes: SCOPE },
+    { _id: 1 }
+  )
+    .lean()
+    .exec()
+  if (!app) return res.sendStatus(404)
+  await OauthAccessToken.deleteMany({
+    user_id: userId,
+    oauthApplication_id: app._id,
+  }).exec()
+  UserAuditLogHandler.addEntryInBackground(
+    userId,
+    'disconnect-mcp-client',
+    userId,
+    req.ip,
+    { clientId: params.client_id }
+  )
+  res.sendStatus(204)
+}
+
 export default {
   RESOURCE_METADATA,
   resourceMetadata,
@@ -216,4 +275,6 @@ export default {
   authorizePage: expressify(authorizePage),
   authorize: expressify(authorize),
   token: expressify(token),
+  listConnections: expressify(listConnections),
+  disconnect: expressify(disconnect),
 }

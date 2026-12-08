@@ -20,6 +20,8 @@
   "link_to_x": "Collega il tuo account __provider__",
   "link_to_x_description": "Devi autorizzare __appName__ ad accedere al tuo account __provider__ per permetterci di sincronizzare i tuoi progetti.",
   "loading_x_repositories": "Caricamento dei tuoi repository __provider__",
+  "mcp_connections": "Client IA collegati",
+  "mcp_connections_info": "Questi client possono leggere e modificare i tuoi progetti tramite il server MCP, con i tuoi permessi. Scollega un client per terminarne l’accesso.",
   "mcp_oauth_authorize_access": "__clientName__ potrà leggere e modificare i tuoi progetti tramite il server MCP, con i tuoi permessi.",
   "mcp_oauth_authorize_title": "Collegare __clientName__ a __appName__?",
   "mcp_server": "Server MCP",
