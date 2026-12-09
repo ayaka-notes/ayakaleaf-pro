@@ -119,7 +119,9 @@ function isRepositoryAlreadyExistsError(err) {
 // taken"), appended to our generic error so the UI can show why a
 // request was rejected
 function providerMessage(err) {
-  let body = err.response?.body ?? err.body
+  // RequestFailedError carries the response body as a string property;
+  // err.response.body would be the unreadable stream
+  let body = err.body
   if (typeof body === 'string') {
     try { body = JSON.parse(body) } catch { return null }
   }
