@@ -58,6 +58,8 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
   const [selectedServer, setSelectedServer] = useState<string>('')
   const [oauthLinked, setOauthLinked] = useState(false)
   const [serversLoaded, setServersLoaded] = useState(false)
+  // web URL of the server selection; undefined = the admin server
+  const selectedServerUrl = servers.find(s => s.id === selectedServer)?.url
 
   useEffect(() => {
     Promise.all([
@@ -215,7 +217,7 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
                             {repo.name}
                             <div className="small">
                               <a
-                                href={`${gitlabUrl}/${repo.fullName}`}
+                                href={`${selectedServerUrl || gitlabUrl}/${repo.fullName}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >

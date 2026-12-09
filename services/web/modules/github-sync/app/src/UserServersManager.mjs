@@ -144,7 +144,7 @@ async function removeAllServers(userId) {
 async function resolveConnection(userId, serverId) {
   if (!serverId) {
     const token = await TokenManager.getUserToken(userId)
-    return { token, api: GitHubApiClient }
+    return { token, api: GitHubApiClient, serverUrl: null }
   }
   const doc = await GitHubSyncUserServers.findOne(normalizeQuery({ userId })).lean()
   const server = (doc?.servers || []).find(s => s.id === serverId)
@@ -155,7 +155,7 @@ async function resolveConnection(userId, serverId) {
     )
   }
   const token = await decryptPat(server.patEncrypted)
-  return { token, api: getClientForUrl(server.url) }
+  return { token, api: getClientForUrl(server.url), serverUrl: server.url }
 }
 
 // Test a connection: uses the provided PAT when given, else the stored one

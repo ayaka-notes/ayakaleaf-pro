@@ -11,6 +11,9 @@ export const GitHubSyncProjectStatesSchema = new Schema(
     // `${url}` or `${url}:${username}`); null/undefined = the admin-configured
     // server (OAuth-linked)
     serverId: { type: String, default: null },
+    // the web URL of the server the project is linked to;
+    // null/undefined = the admin-configured server
+    serverUrl: { type: String, default: null },
     defaultBranchName: { type: String, default: null },
     mergeStatus: { type: String, enum: ['clean', 'conflict', 'diverged'], default: 'clean' },
     lastSyncCommit: { type: String, default: null },

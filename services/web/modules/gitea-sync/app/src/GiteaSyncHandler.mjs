@@ -37,7 +37,7 @@ async function getGitConnState(userId) {
 
 async function getProjectState(userId, projectId) {
   let pss = null
-  const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1, serverId: 1 }
+  const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1, serverId: 1, serverUrl: 1 }
   pss = await SyncStateManager.getProjectState(projectId, projection)
   if (!pss) {
     pss = { mergeStatus: 'need-export' }
@@ -142,7 +142,7 @@ async function getMergeOverview(userId, projectId) {
 }
 
 async function importRepo(userId, projectName, repoFullName, defaultBranchName, serverId) {
-  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
+  const { token, api, serverUrl } = await UserServersManager.resolveConnection(userId, serverId)
   const defaultBranchHead = await api.getBranchHead(token, repoFullName, defaultBranchName)
   const fsPath = Path.join(Settings.path.dumpFolder, `gitea_import_${crypto.randomUUID()}`)
 
@@ -179,6 +179,7 @@ async function importRepo(userId, projectName, repoFullName, defaultBranchName, 
       lastSyncVersion: projectVersion,
       // which server the repo lives on: null = the admin-configured one
       serverId: serverId || null,
+      serverUrl: serverUrl || null,
     })
   } catch (err) {
 // don't throw up
@@ -203,7 +204,7 @@ async function exportProject(userId, projectId, repoOptions, serverId) {
     throw new OError('Project is already linked to Git server', { projectId })
   }
 
-  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
+  const { token, api, serverUrl } = await UserServersManager.resolveConnection(userId, serverId)
 
   // the project is created empty, the initial commit creates its default branch
   const { full_name: repoFullName, default_branch: defaultBranchName } =
@@ -239,6 +240,7 @@ async function exportProject(userId, projectId, repoOptions, serverId) {
     repoFullName,
     // which server the repo lives on: null = the admin-configured one
     serverId: serverId || null,
+    serverUrl: serverUrl || null,
   })
 }
 

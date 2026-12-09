@@ -97,6 +97,23 @@ function isRepositoryAlreadyExistsError(err) {
   )
 }
 
+// The provider's own error message, when it sends one (e.g. Gitea's
+// "[Name]: AlphaDashDot" name validation or GitLab's "has already been
+// taken"), appended to our generic error so the UI can show why a
+// request was rejected
+function providerMessage(err) {
+  let body = err.response?.body ?? err.body
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body) } catch { return null }
+  }
+  const msg = body?.message
+  if (typeof msg === 'string') return msg
+  if (msg && typeof msg === 'object') {
+    return Object.values(msg).flat().join('; ')
+  }
+  return null
+}
+
 function normalizeGitHubError(err, operation) {
   logger.error({ operation }, 'GitHub API request failed')
 
@@ -133,7 +150,8 @@ function normalizeGitHubError(err, operation) {
     }
   }
 
-  throw new ProviderRequestError('GitHub request failed', { status }, err)
+  const pm = providerMessage(err)
+  throw new ProviderRequestError(`GitHub request failed${pm ? `: ${pm}` : ''}`, { status }, err)
 }
 
 // wrappers

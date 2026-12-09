@@ -120,8 +120,9 @@ const GitSyncExportModal = ({
       .catch(err => {
         debugConsole.error(err?.data?.message || err?.message || err)
         setError(
-          GITEA_ERROR_MESSAGES[err?.data?.key] ??
-            t('something_went_wrong_server')
+          err?.data?.message
+            ? `${GITEA_ERROR_MESSAGES[err?.data?.key] ?? t('something_went_wrong_server')}: ${err.data.message}`
+            : (GITEA_ERROR_MESSAGES[err?.data?.key] ?? t('something_went_wrong_server'))
         )
       })
   }
