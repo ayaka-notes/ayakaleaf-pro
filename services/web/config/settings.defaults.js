@@ -1117,11 +1117,23 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/github-sync/frontend/js/components/git-servers-card.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/gitlab-sync/frontend/js/components/gitlab-sync-widget.tsx'
       ),
       Path.resolve(
         __dirname,
+        '../modules/gitlab-sync/frontend/js/components/git-servers-card.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/gitea-sync/frontend/js/components/gitea-sync-widget.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/gitea-sync/frontend/js/components/git-servers-card.tsx'
       ),
       Path.resolve(
         __dirname,

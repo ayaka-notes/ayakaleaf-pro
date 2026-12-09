@@ -34,6 +34,38 @@ export default {
       GitLabSyncController.oauth2Callback
     )
 
+    // user-defined git servers, authenticated with a personal access token
+    webRouter.get(
+      '/user/gitlab-sync/servers',
+      AuthenticationController.requireLogin(),
+      requireGitLab,
+      GitLabSyncController.listUserServers
+    )
+
+    // register (or re-register) a server with a PAT
+    webRouter.post(
+      '/user/gitlab-sync/servers',
+      AuthenticationController.requireLogin(),
+      requireGitLab,
+      GitLabSyncController.addUserServer
+    )
+
+    // test a connection: with the PAT in the body, or a stored one
+    webRouter.post(
+      '/user/gitlab-sync/servers/test',
+      AuthenticationController.requireLogin(),
+      requireGitLab,
+      GitLabSyncController.testUserServer
+    )
+
+    // remove a registered server (id from GET /user/gitlab-sync/servers)
+    webRouter.delete(
+      '/user/gitlab-sync/servers/:id',
+      AuthenticationController.requireLogin(),
+      requireGitLab,
+      GitLabSyncController.removeUserServer
+    )
+
     // unlink GitLab account
     webRouter.post(
       '/user/gitlab-sync/unlink',

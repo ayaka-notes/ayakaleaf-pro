@@ -1,6 +1,7 @@
 import Settings from '@overleaf/settings'
 import Modules from '../../app/src/infrastructure/Modules.mjs'
 import logger from '@overleaf/logger'
+import { deriveEndpoints } from './app/src/Endpoints.mjs'
 
 let GiteaSyncModule = {}
 if (process.env.GITEA_SYNC_ENABLED?.toLowerCase() === 'true') {
@@ -19,7 +20,8 @@ if (process.env.GITEA_SYNC_ENABLED?.toLowerCase() === 'true') {
   //
   // GITEA_SYNC_API_URL overrides the derived endpoint
   const url = (process.env.GITEA_SYNC_URL || 'https://gitea.com').replace(/\/+$/, '')
-  const apiUrl = process.env.GITEA_SYNC_API_URL?.replace(/\/+$/, '') || `${url}/api/v1`
+  const derived = deriveEndpoints(url)
+  const apiUrl = process.env.GITEA_SYNC_API_URL?.replace(/\/+$/, '') || derived.apiUrl
 
   Settings.giteaSync = {
     clientID: process.env.GITEA_SYNC_CLIENT_ID,
@@ -34,12 +36,14 @@ if (process.env.GITEA_SYNC_ENABLED?.toLowerCase() === 'true') {
   // GITEA_TOKEN_CIPHER_PASSWORD)
   const [{ default: GiteaSyncRouter },
          { default: SyncStateManager },
-         { default: TokenManager }
+         { default: TokenManager },
+         { default: UserServersManager }
         ] =
     await Promise.all([
       import('./app/src/GiteaSyncRouter.mjs'),
       import('./app/src/SyncStateManager.mjs'),
       import('./app/src/TokenManager.mjs'),
+      import('./app/src/UserServersManager.mjs'),
     ])
 
   // Delete project sync state from mongo (hook 'projectExpired')
@@ -58,6 +62,11 @@ if (process.env.GITEA_SYNC_ENABLED?.toLowerCase() === 'true') {
       await TokenManager.removeUserToken(userId)
     } catch (err) {
       logger.warn({ userId, err }, 'on user expire: failed removing user token')
+    }
+    try {
+      await UserServersManager.removeAllServers(userId)
+    } catch (err) {
+      logger.warn({ userId, err }, 'on user expire: failed removing user git servers')
     }
   })
 

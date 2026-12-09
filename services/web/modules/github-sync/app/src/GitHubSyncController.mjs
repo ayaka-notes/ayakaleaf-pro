@@ -9,6 +9,7 @@ import ProjectAuditLogHandler from '../../../../app/src/Features/Project/Project
 import Csrf from '../../../../app/src/infrastructure/Csrf.mjs'
 import GitHubSyncHandler from './GitHubSyncHandler.mjs'
 import TokenManager from './TokenManager.mjs'
+import UserServersManager from './UserServersManager.mjs'
 import api from './GitHubApiClient.mjs'
 import { doGitMerge } from './GitMerge.mjs'
 import { InvalidTokenError } from './GitSyncErrors.mjs'
@@ -46,14 +47,14 @@ async function getProjectState(req, res) {
 
 async function getUserAndOrgs(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const userAndOrgs = await GitHubSyncHandler.getUserAndOrgs(userId)
+  const userAndOrgs = await GitHubSyncHandler.getUserAndOrgs(userId, req.query.serverUrl)
   res.json(userAndOrgs)
 }
 async function listUserRepos(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
 
   try {
-    const repos = await GitHubSyncHandler.listUserRepos(userId)
+    const repos = await GitHubSyncHandler.listUserRepos(userId, req.query.serverUrl)
     res.json({ repos })
 
   } catch (err) {
@@ -87,10 +88,10 @@ async function getMergeOverview(req, res) {
 // Import a GitHub repository as a new project
 async function importRepo(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const { name, fullName, defaultBranchName } = req.body
+  const { name, fullName, defaultBranchName, serverUrl } = req.body
 
   try {
-    const projectId = await GitHubSyncHandler.importRepo(userId, name, fullName, defaultBranchName)
+    const projectId = await GitHubSyncHandler.importRepo(userId, name, fullName, defaultBranchName, serverUrl)
     ProjectAuditLogHandler.addEntryInBackground(
       projectId,
       'integration-repo-linked',
@@ -188,7 +189,7 @@ async function exportProject(req, res) {
   const { project_id: projectId } = req.params
 
   try {
-    await GitHubSyncHandler.exportProject(userId, projectId, req.body)
+    await GitHubSyncHandler.exportProject(userId, projectId, req.body, req.body.serverUrl)
 
   } catch (err) {
     const info = OError.getFullInfo(err)
@@ -250,6 +251,63 @@ async function unlinkRepo(req, res) {
   )
   res.sendStatus(200)
 }
+// ---------------- user-defined servers (PAT auth) ---------------- //
+
+// List the git servers the user has registered themselves
+async function listUserServers(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  try {
+    const servers = await UserServersManager.listServers(userId)
+    res.json({ servers })
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.error({ info, userId }, 'Error listing user git servers')
+    res.status(info?.status || 500).json({ message: err.message })
+  }
+}
+
+// Register a server with a personal access token.
+// Expected req.body: { url, username?, pat }
+async function addUserServer(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const { url, username, pat } = req.body || {}
+  try {
+    const check = await UserServersManager.addServer(userId, { url, username, pat })
+    res.json({ success: true, check })
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.warn({ info, userId }, 'Error adding user git server')
+    res.status(info?.status || 500).json({ message: err.message })
+  }
+}
+
+// Remove a registered server (id comes from GET /user/github-sync/servers)
+async function removeUserServer(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  try {
+    await UserServersManager.removeServer(userId, req.params.id)
+    res.json({ success: true })
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.error({ info, userId }, 'Error removing user git server')
+    res.status(info?.status || 500).json({ message: err.message })
+  }
+}
+
+// Test a connection: with the PAT from the request body, or the stored one
+async function testUserServer(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const { url, username, pat } = req.body || {}
+  try {
+    const result = await UserServersManager.testConnection(userId, { url, username, pat })
+    res.json(result)
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.warn({ info, userId }, 'Error testing user git server')
+    res.status(info?.status || 500).json({ ok: false, message: err.message })
+  }
+}
+
 export default {
   getConnectionStatus: expressify(getConnectionStatus),
   getProjectState: expressify(getProjectState),
@@ -263,4 +321,8 @@ export default {
   getMergeOverview: expressify(getMergeOverview),
   gitMerge: expressify(gitMerge),
   unlinkRepo: expressify(unlinkRepo),
+  listUserServers: expressify(listUserServers),
+  addUserServer: expressify(addUserServer),
+  removeUserServer: expressify(removeUserServer),
+  testUserServer: expressify(testUserServer),
 }

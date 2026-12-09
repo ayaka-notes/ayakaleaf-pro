@@ -34,6 +34,38 @@ export default {
       GiteaSyncController.oauth2Callback
     )
 
+    // user-defined git servers, authenticated with a personal access token
+    webRouter.get(
+      '/user/gitea-sync/servers',
+      AuthenticationController.requireLogin(),
+      requireGitea,
+      GiteaSyncController.listUserServers
+    )
+
+    // register (or re-register) a server with a PAT
+    webRouter.post(
+      '/user/gitea-sync/servers',
+      AuthenticationController.requireLogin(),
+      requireGitea,
+      GiteaSyncController.addUserServer
+    )
+
+    // test a connection: with the PAT in the body, or a stored one
+    webRouter.post(
+      '/user/gitea-sync/servers/test',
+      AuthenticationController.requireLogin(),
+      requireGitea,
+      GiteaSyncController.testUserServer
+    )
+
+    // remove a registered server (id from GET /user/gitea-sync/servers)
+    webRouter.delete(
+      '/user/gitea-sync/servers/:id',
+      AuthenticationController.requireLogin(),
+      requireGitea,
+      GiteaSyncController.removeUserServer
+    )
+
     // unlink Gitea account
     webRouter.post(
       '/user/gitea-sync/unlink',

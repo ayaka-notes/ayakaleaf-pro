@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useAsync from '@/shared/hooks/use-async'
 import { debugConsole } from '@/utils/debugging'
@@ -17,6 +17,7 @@ import {
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
+import OLFormSelect from '@/shared/components/ol/ol-form-select'
 import Notification from '@/shared/components/notification'
 import { GitSyncExposedSettings } from '../types/git-sync-types'
 
@@ -28,6 +29,12 @@ type GitSyncRepo = {
 
 type GitSyncReposResponse = {
   repos?: GitSyncRepo[]
+}
+
+type GitServer = {
+  id: string
+  url: string
+  username: string | null
 }
 
 function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void }) {
@@ -42,10 +49,24 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
     runAsync,
   } = useAsync<GitSyncReposResponse>()
 
+  // Git servers the user has registered themselves (PAT auth); the empty
+  // selection means the instance's OAuth-connected server
+  const [servers, setServers] = useState<GitServer[]>([])
+  const [selectedServer, setSelectedServer] = useState<string>('')
+
   useEffect(() => {
-    runAsync(getJSON('/user/gitea-sync/repos'))
+    getJSON<{ servers?: GitServer[] }>('/user/gitea-sync/servers')
+      .then(res => setServers(res?.servers || []))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
-  }, [runAsync])
+  }, [])
+
+  useEffect(() => {
+    const url = selectedServer
+      ? '/user/gitea-sync/repos?serverUrl=' + encodeURIComponent(selectedServer)
+      : '/user/gitea-sync/repos'
+    runAsync(getJSON(url))
+      .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
+  }, [runAsync, selectedServer])
 
   const reposExist = data?.repos != null
   const repos = reposExist ? data.repos : []
@@ -70,7 +91,7 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
 
     runAsyncImport(
       postJSON('/project/new/gitea-sync', {
-        body: repo
+        body: selectedServer ? { ...repo, serverUrl: selectedServer } : repo
       })
     )
       .then(data => {
@@ -86,6 +107,26 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
       </OLModalHeader>
 
       <OLModalBody>
+        {servers.length > 0 ? (
+          <div className="mb-3">
+            <label className="form-label" htmlFor="gitea-import-server">
+              {t('git_server_url_label')}
+            </label>
+            <OLFormSelect
+              id="gitea-import-server"
+              value={selectedServer}
+              onChange={e => setSelectedServer(e.target.value)}
+              disabled={isLoading || isImporting}
+            >
+              {servers.map(server => (
+                <option key={server.id} value={server.url}>
+                  {server.url}{server.username ? ` (${server.username})` : ''}
+                </option>
+              ))}
+            </OLFormSelect>
+          </div>
+        ) : null}
+
         {isLoading && (
           <span>
             <OLSpinner size="sm" className="me-2"/>

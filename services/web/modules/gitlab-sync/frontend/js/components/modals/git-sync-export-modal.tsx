@@ -27,6 +27,12 @@ type OrgsResponse = {
   orgs: string[]
 }
 
+type GitServer = {
+  id: string
+  url: string
+  username: string | null
+}
+
 type GitSyncExportModalProps = {
   projectId: string
   projectName: string
@@ -48,6 +54,11 @@ const GitSyncExportModal = ({
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState<'public' | 'private'>('private')
 
+  // Git servers the user has registered themselves (PAT auth); the empty
+  // selection means the instance's OAuth-connected server
+  const [servers, setServers] = useState<GitServer[]>([])
+  const [selectedServer, setSelectedServer] = useState<string>('')
+
   const {
     runAsync: runAsyncUserAndOrgs,
     data: userAndOrgs,
@@ -55,10 +66,19 @@ const GitSyncExportModal = ({
   } = useAsync<OrgsResponse>()
 
   useEffect(() => {
-    runAsyncUserAndOrgs(getJSON('/user/gitlab-sync/orgs'))
-      .then(userAndOrgs => setSelectedOwner(userAndOrgs?.user))
+    getJSON<{ servers?: GitServer[] }>('/user/gitlab-sync/servers')
+      .then(res => setServers(res?.servers || []))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
   }, [])
+
+  useEffect(() => {
+    const url = selectedServer
+      ? '/user/gitlab-sync/orgs?serverUrl=' + encodeURIComponent(selectedServer)
+      : '/user/gitlab-sync/orgs'
+    runAsyncUserAndOrgs(getJSON(url))
+      .then(userAndOrgs => setSelectedOwner(userAndOrgs?.user))
+      .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
+  }, [runAsyncUserAndOrgs, selectedServer])
 
   const { isLoading, error, setError, runAsync } = useAsync<void>()
 
@@ -77,6 +97,7 @@ const GitSyncExportModal = ({
         description,
         isPublic,
         org,
+        ...(selectedServer ? { serverUrl: selectedServer } : {}),
       },
     }))
       .then(() => setModalStatus('loading'))
@@ -114,6 +135,28 @@ const GitSyncExportModal = ({
         )}
 
         <OLForm onSubmit={createRepo}>
+          {servers.length > 0 ? (
+            <OLRow>
+              <OLCol xs={12}>
+                <OLFormGroup>
+                  <OLFormLabel htmlFor="gitlab-sync-server-select">
+                    {t('git_server_url_label')}
+                  </OLFormLabel>
+                  <OLFormSelect
+                    id="gitlab-sync-server-select"
+                    value={selectedServer}
+                    onChange={e => setSelectedServer(e.target.value)}
+                  >
+                    {servers.map(server => (
+                      <option key={server.id} value={server.url}>
+                        {server.url}{server.username ? ` (${server.username})` : ''}
+                      </option>
+                    ))}
+                  </OLFormSelect>
+                </OLFormGroup>
+              </OLCol>
+            </OLRow>
+          ) : null}
           <OLRow>
             <OLCol xs={4}>
               <OLFormGroup>

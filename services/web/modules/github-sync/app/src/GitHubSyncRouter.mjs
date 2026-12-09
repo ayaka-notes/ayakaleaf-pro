@@ -34,6 +34,38 @@ export default {
       GitHubSyncController.oauth2Callback
     )
 
+    // user-defined git servers, authenticated with a personal access token
+    webRouter.get(
+      '/user/github-sync/servers',
+      AuthenticationController.requireLogin(),
+      requireGitHub,
+      GitHubSyncController.listUserServers
+    )
+
+    // register (or re-register) a server with a PAT
+    webRouter.post(
+      '/user/github-sync/servers',
+      AuthenticationController.requireLogin(),
+      requireGitHub,
+      GitHubSyncController.addUserServer
+    )
+
+    // test a connection: with the PAT in the body, or a stored one
+    webRouter.post(
+      '/user/github-sync/servers/test',
+      AuthenticationController.requireLogin(),
+      requireGitHub,
+      GitHubSyncController.testUserServer
+    )
+
+    // remove a registered server (id from GET /user/github-sync/servers)
+    webRouter.delete(
+      '/user/github-sync/servers/:id',
+      AuthenticationController.requireLogin(),
+      requireGitHub,
+      GitHubSyncController.removeUserServer
+    )
+
     // unlink GitHub account
     webRouter.post(
       '/user/github-sync/unlink',
