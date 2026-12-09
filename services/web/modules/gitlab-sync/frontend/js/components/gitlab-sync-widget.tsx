@@ -18,6 +18,7 @@ import useInstanceFeatures from '@modules/instance-features/frontend/js/use-inst
 
 const GitLabSyncWidgetInner = function GitLabSyncWidget() {
   const { t } = useTranslation()
+  const { gitlabSyncOAuthLink } = useInstanceFeatures()
   const { appName } = getMeta('ol-ExposedSettings')
 
   const {
@@ -124,14 +125,14 @@ const GitLabSyncWidgetInner = function GitLabSyncWidget() {
             >
               {t('reconnect')}
             </OLButton>
-          ) : (
+          ) : gitlabSyncOAuthLink ? (
             <OLButton
               variant="secondary"
               href="/user/gitlab-sync/oauth2"
             >
               {t('link')}
             </OLButton>
-          )}
+          ) : null}
         </div>
       </div>
 

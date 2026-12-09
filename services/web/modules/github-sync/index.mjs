@@ -30,6 +30,9 @@ if (process.env.GITHUB_SYNC_ENABLED?.toLowerCase() === 'true') {
   Settings.githubSync = {
     clientID: process.env.GITHUB_SYNC_CLIENT_ID,
     clientSecret: process.env.GITHUB_SYNC_CLIENT_SECRET,
+    // GITHUB_SYNC_OAUTH_LINK_ENABLED=false hides the OAuth "Link"
+    // button (and blocks the OAuth route) for this provider
+    oauthLinkEnabled: process.env.GITHUB_SYNC_OAUTH_LINK_ENABLED?.toLowerCase() !== 'false',
     callbackURL: `${siteUrl}/user/github-sync/oauth2/callback`,
     url,
     apiUrl,

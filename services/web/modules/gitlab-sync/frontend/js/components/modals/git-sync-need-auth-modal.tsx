@@ -5,10 +5,12 @@ import {
   OLModalFooter,
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
+import useInstanceFeatures from '@modules/instance-features/frontend/js/use-instance-features'
 
 const GitSyncNeedAuthModal = ({ handleHide }: { handleHide: () => void }) => {
   const { t } = useTranslation()
   const { appName } = getMeta('ol-ExposedSettings')
+  const { gitlabSyncOAuthLink } = useInstanceFeatures()
   return (
     <>
       <OLModalBody>
@@ -22,19 +24,21 @@ const GitSyncNeedAuthModal = ({ handleHide }: { handleHide: () => void }) => {
           {t('close')}
         </OLButton>
 
-        <OLButton
-          variant="primary"
-          onClick={() => {
-            handleHide()
-            window.open(
-              '/user/gitlab-sync/oauth2',
-              'gitlabAuth',
-              'width=600,height=700'
-            )
-          }}
-        >
-          {t('link_to_x', { provider: 'GitLab' })}
-        </OLButton>
+        {gitlabSyncOAuthLink ? (
+          <OLButton
+            variant="primary"
+            onClick={() => {
+              handleHide()
+              window.open(
+                '/user/gitlab-sync/oauth2',
+                'gitlabAuth',
+                'width=600,height=700'
+              )
+            }}
+          >
+            {t('link_to_x', { provider: 'GitLab' })}
+          </OLButton>
+        ) : null}
       </OLModalFooter>
     </>
   )

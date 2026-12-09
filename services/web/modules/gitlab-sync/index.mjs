@@ -26,6 +26,9 @@ if (process.env.GITLAB_SYNC_ENABLED?.toLowerCase() === 'true') {
   Settings.gitlabSync = {
     clientID: process.env.GITLAB_SYNC_CLIENT_ID,
     clientSecret: process.env.GITLAB_SYNC_CLIENT_SECRET,
+    // GITLAB_SYNC_OAUTH_LINK_ENABLED=false hides the OAuth "Link"
+    // button (and blocks the OAuth route) for this provider
+    oauthLinkEnabled: process.env.GITLAB_SYNC_OAUTH_LINK_ENABLED?.toLowerCase() !== 'false',
     callbackURL: `${siteUrl}/user/gitlab-sync/oauth2/callback`,
     url,
     apiUrl,

@@ -18,6 +18,7 @@ import useInstanceFeatures from '@modules/instance-features/frontend/js/use-inst
 
 const GitHubSyncWidgetInner = function GitHubSyncWidget() {
   const { t } = useTranslation()
+  const { githubSyncOAuthLink } = useInstanceFeatures()
   const { appName } = getMeta('ol-ExposedSettings')
 
   const {
@@ -124,14 +125,14 @@ const GitHubSyncWidgetInner = function GitHubSyncWidget() {
             >
               {t('reconnect')}
             </OLButton>
-          ) : (
+          ) : githubSyncOAuthLink ? (
             <OLButton
               variant="secondary"
               href="/user/github-sync/oauth2"
             >
               {t('link')}
             </OLButton>
-          )}
+          ) : null}
         </div>
       </div>
 

@@ -39,6 +39,7 @@ type GitServer = {
 
 function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }) {
   const { t } = useTranslation()
+  const { gitlabSyncOAuthLink } = useInstanceFeatures()
   const { appName, gitlabUrl } = getMeta('ol-ExposedSettings') as GitSyncExposedSettings
 
   const {
@@ -181,12 +182,16 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
             <p>
               {t('link_to_x_description', { provider: 'GitLab', appName })}
             </p>
-            <OLButton
-              variant="secondary"
-              href="/user/gitlab-sync/oauth2"
-            >
-              {t('link_to_x', { provider: 'GitLab' })}
-            </OLButton>
+            {gitlabSyncOAuthLink ? (
+              <OLButton
+                variant="secondary"
+                href="/user/gitlab-sync/oauth2"
+              >
+                {t('link_to_x', { provider: 'GitLab' })}
+              </OLButton>
+            ) : (
+              <p className="small">{t('git_sync_oauth_disabled_hint')}</p>
+            )}
           </div>
         )}
 

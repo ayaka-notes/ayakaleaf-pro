@@ -39,6 +39,7 @@ type GitSyncReposResponse = {
 
 function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }) {
   const { t } = useTranslation()
+  const { githubSyncOAuthLink } = useInstanceFeatures()
   const { appName, githubUrl } = getMeta('ol-ExposedSettings') as GitSyncExposedSettings
 
   const {
@@ -181,12 +182,16 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
             <p>
               {t('link_to_github_description', { appName })}
             </p>
-            <OLButton
-              variant="secondary"
-              href="/user/github-sync/oauth2"
-            >
-              {t('link_to_github')}
-            </OLButton>
+            {githubSyncOAuthLink ? (
+              <OLButton
+                variant="secondary"
+                href="/user/github-sync/oauth2"
+              >
+                {t('link_to_github')}
+              </OLButton>
+            ) : (
+              <p className="small">{t('git_sync_oauth_disabled_hint')}</p>
+            )}
           </div>
         )}
 

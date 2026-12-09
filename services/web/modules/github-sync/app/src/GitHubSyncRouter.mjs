@@ -18,13 +18,16 @@ export default {
       next()
     })
 
-    // start the GitHub OAuth flow by redirecting to GitHub authorization page
-    webRouter.get(
-      '/user/github-sync/oauth2',
-      AuthenticationController.requireLogin(),
-      requireGitHub,
-      GitHubSyncController.oauth2
-    )
+    // start the GitHub OAuth flow by redirecting to GitHub authorization page.
+    // GITHUB_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off
+    if (Settings.githubSync.oauthLinkEnabled) {
+      webRouter.get(
+        '/user/github-sync/oauth2',
+        AuthenticationController.requireLogin(),
+        requireGitHub,
+        GitHubSyncController.oauth2
+      )
+    }
 
     // callback for GitHub OAuth flow
     webRouter.get(

@@ -26,6 +26,9 @@ if (process.env.GITEA_SYNC_ENABLED?.toLowerCase() === 'true') {
   Settings.giteaSync = {
     clientID: process.env.GITEA_SYNC_CLIENT_ID,
     clientSecret: process.env.GITEA_SYNC_CLIENT_SECRET,
+    // GITEA_SYNC_OAUTH_LINK_ENABLED=false hides the OAuth "Link"
+    // button (and blocks the OAuth route) for this provider
+    oauthLinkEnabled: process.env.GITEA_SYNC_OAUTH_LINK_ENABLED?.toLowerCase() !== 'false',
     callbackURL: `${siteUrl}/user/gitea-sync/oauth2/callback`,
     url,
     apiUrl,

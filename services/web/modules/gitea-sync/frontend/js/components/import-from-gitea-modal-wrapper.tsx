@@ -39,6 +39,7 @@ type GitServer = {
 
 function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void }) {
   const { t } = useTranslation()
+  const { giteaSyncOAuthLink } = useInstanceFeatures()
   const { appName, giteaUrl } = getMeta('ol-ExposedSettings') as GitSyncExposedSettings
 
   const {
@@ -181,12 +182,16 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
             <p>
               {t('link_to_x_description', { provider: 'Gitea', appName })}
             </p>
-            <OLButton
-              variant="secondary"
-              href="/user/gitea-sync/oauth2"
-            >
-              {t('link_to_x', { provider: 'Gitea' })}
-            </OLButton>
+            {giteaSyncOAuthLink ? (
+              <OLButton
+                variant="secondary"
+                href="/user/gitea-sync/oauth2"
+              >
+                {t('link_to_x', { provider: 'Gitea' })}
+              </OLButton>
+            ) : (
+              <p className="small">{t('git_sync_oauth_disabled_hint')}</p>
+            )}
           </div>
         )}
 

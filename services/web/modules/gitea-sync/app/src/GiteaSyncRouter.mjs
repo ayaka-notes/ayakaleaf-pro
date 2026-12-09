@@ -18,13 +18,16 @@ export default {
       next()
     })
 
-    // start the Gitea OAuth flow by redirecting to Gitea authorization page
-    webRouter.get(
-      '/user/gitea-sync/oauth2',
-      AuthenticationController.requireLogin(),
-      requireGitea,
-      GiteaSyncController.oauth2
-    )
+    // start the Gitea OAuth flow by redirecting to Gitea authorization page.
+    // GITEA_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off
+    if (Settings.giteaSync.oauthLinkEnabled) {
+      webRouter.get(
+        '/user/gitea-sync/oauth2',
+        AuthenticationController.requireLogin(),
+        requireGitea,
+        GiteaSyncController.oauth2
+      )
+    }
 
     // callback for Gitea OAuth flow
     webRouter.get(

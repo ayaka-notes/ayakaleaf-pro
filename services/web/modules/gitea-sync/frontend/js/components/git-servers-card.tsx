@@ -113,13 +113,12 @@ function GitServersCardInner() {
 
   return (
     <div className="settings-widget-container">
-      <div>
-        {/* the provider logo is intentionally not repeated here; the OAuth
-            widget above carries it */}
-        <h4 id="gitea-sync-servers">{t('git_servers_heading', { provider: PROVIDER_LABEL })}</h4>
-      </div>
-
+      <div />
       <div className="description-container">
+        <div className="title-row">
+          <h4 id="gitea-sync-servers">{t('git_servers_heading', { provider: PROVIDER_LABEL })}</h4>
+        </div>
+
         <p className="small">{t('git_servers_description', { provider: PROVIDER_LABEL })}</p>
 
         {listError ? (

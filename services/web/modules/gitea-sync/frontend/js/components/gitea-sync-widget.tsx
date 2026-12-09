@@ -18,6 +18,7 @@ import useInstanceFeatures from '@modules/instance-features/frontend/js/use-inst
 
 const GiteaSyncWidgetInner = function GiteaSyncWidget() {
   const { t } = useTranslation()
+  const { giteaSyncOAuthLink } = useInstanceFeatures()
   const { appName } = getMeta('ol-ExposedSettings')
 
   const {
@@ -124,14 +125,14 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
             >
               {t('reconnect')}
             </OLButton>
-          ) : (
+          ) : giteaSyncOAuthLink ? (
             <OLButton
               variant="secondary"
               href="/user/gitea-sync/oauth2"
             >
               {t('link')}
             </OLButton>
-          )}
+          ) : null}
         </div>
       </div>
 
