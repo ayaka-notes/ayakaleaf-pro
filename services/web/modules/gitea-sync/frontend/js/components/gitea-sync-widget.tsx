@@ -27,7 +27,7 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
     runAsync: runAsyncConnCheck,
     data: isConnected,
     setData: setConnState,
-  } = useAsync<boolean>()
+  } = useAsync<{ oauthLinked?: boolean }>()
 
   const {
     isLoading: isUnlinking,
@@ -49,7 +49,7 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
 
   const handleUnlink = useCallback(() => {
     runAsyncUnlink(postJSON('/user/gitea-sync/unlink'))
-      .then(() => setConnState(false))
+      .then(() => setConnState({ oauthLinked: false }))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
       .finally(() => setShowUnlinkModal(false))
   }, [runAsyncUnlink])
@@ -110,7 +110,7 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
         </div>
 
         <div>
-          {isConnected ? (
+          {isConnected?.oauthLinked ? (
             <OLButton
               variant="danger-ghost"
               onClick={() => setShowUnlinkModal(true)}

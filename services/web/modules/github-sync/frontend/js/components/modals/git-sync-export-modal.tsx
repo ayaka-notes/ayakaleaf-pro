@@ -66,15 +66,15 @@ const GitSyncExportModal = ({
   useEffect(() => {
     Promise.all([
       getJSON<{ servers?: GitServer[] }>('/user/github-sync/servers').catch(() => ({ servers: [] as GitServer[] })),
-      getJSON<boolean>('/user/github-sync/status').catch(() => false),
+      getJSON<{ oauthLinked?: boolean }>('/user/github-sync/status').catch(() => false),
     ])
       .then(([srvRes, connected]) => {
         const list = srvRes?.servers || []
         setServers(list)
-        setOauthLinked(Boolean(connected))
+        setOauthLinked(Boolean(connected?.oauthLinked))
         // default to the OAuth server when it is linked, else the first
         // registered server: never leave the select on a value with no option
-        setSelectedServer(connected ? '' : (list[0]?.id ?? ''))
+        setSelectedServer(connected?.oauthLinked ? '' : (list[0]?.id ?? ''))
       })
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
       .finally(() => setServersLoaded(true))

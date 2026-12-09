@@ -18,8 +18,11 @@ async function getConnectionStatus(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
 
   try {
-    const isConnected = await GiteaSyncHandler.getGitConnState(userId)
-    res.json(isConnected)
+    const oauthLinked = await GiteaSyncHandler.getGitConnState(userId)
+    const servers = await UserServersManager.listServers(userId)
+    // a registered PAT server counts as a connection for the editor flows;
+    // oauthLinked alone drives the settings widget's Unlink button
+    res.json({ connected: oauthLinked || servers.length > 0, oauthLinked, serverCount: servers.length })
   } catch (err) {
     const info = OError.getFullInfo(err)
     const errStatus  = info?.status || 500
