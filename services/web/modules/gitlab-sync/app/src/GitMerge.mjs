@@ -46,7 +46,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
   if (
     !claimConflictIsResolved && mergeStatus === 'conflict' ||
     claimConflictIsResolved && mergeStatus !== 'conflict'
-  ) return { mergeStatus, repoFullName, unmergedBranchName }
+  ) return { mergeStatus, repoFullName, unmergedBranchName, serverUrl: projectSyncState.serverUrl ?? null }
 
   const { token, api } = await UserServersManager.resolveConnection(userId, projectSyncState.serverId)
 
@@ -71,7 +71,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
           if (err instanceof NotFoundError) return false
           throw err
         })
-      if (branchExists) return { mergeStatus, repoFullName, unmergedBranchName }
+      if (branchExists) return { mergeStatus, repoFullName, unmergedBranchName, serverUrl: projectSyncState.serverUrl ?? null }
       // The branch was deleted unmerged and its commits may be gone: rebuild
       // it from the Overleaf history, as after a force push
       syncStatus = 'diverged'
@@ -122,7 +122,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
   }
 
   const newMergeStatus = newUnmergedBranchName ? 'conflict' : 'clean'
-  return { mergeStatus: newMergeStatus, repoFullName, unmergedBranchName: newUnmergedBranchName }
+  return { mergeStatus: newMergeStatus, repoFullName, unmergedBranchName: newUnmergedBranchName, serverUrl: projectSyncState.serverUrl ?? null }
 }
 
 // ----------- clean flow
