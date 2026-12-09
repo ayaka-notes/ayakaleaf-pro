@@ -19,6 +19,7 @@ import CommandDropdown, {
 import { useRailContext } from '../../context/rail-context'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
 import WordCountModal from '@/features/word-count-modal/components/word-count-modal'
+import { captureEditorSelection, clearPendingSelection } from '@/features/word-count-modal/utils/word-count-selection'
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
 import { useDetachCompileContext as useCompileContext } from '@/shared/context/detach-compile-context'
 import { useProjectSettingsContext } from '@/features/ide-settings/context/project-settings-context'
@@ -69,6 +70,9 @@ export const ToolbarMenuBar = () => {
         label: t('word_count_lower'),
         disabled: !wordCountEnabled,
         handler: () => {
+          // capture (or clear) the editor selection for the modal's
+          // optional Selection section, then open the whole-document count
+          captureEditorSelection()
           setShowWordCountModal(true)
         },
         id: 'word_count',
@@ -351,7 +355,10 @@ export const ToolbarMenuBar = () => {
       </MenuBar>
       <WordCountModal
         show={showWordCountModal}
-        handleHide={() => setShowWordCountModal(false)}
+        handleHide={() => {
+          clearPendingSelection()
+          setShowWordCountModal(false)
+        }}
       />
       <EditorCloneProjectModalWrapper
         show={showCloneProjectModal}
