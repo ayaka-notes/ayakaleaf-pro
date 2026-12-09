@@ -5,6 +5,7 @@ import CollaboratorsEmailHandler from './CollaboratorsEmailHandler.mjs'
 import CollaboratorsHandler from './CollaboratorsHandler.mjs'
 import CollaboratorsInviteGetter from './CollaboratorsInviteGetter.mjs'
 import CollaboratorsInviteHelper from './CollaboratorsInviteHelper.mjs'
+import AutoaddInvitedHandler from './AutoaddInvitedHandler.mjs'
 import CollaboratorsGetter from './CollaboratorsGetter.mjs'
 import UserGetter from '../User/UserGetter.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
@@ -90,6 +91,14 @@ const CollaboratorsInviteHandler = {
     })
     invite = await invite.save()
     invite = invite.toObject()
+
+    // When OIDC autoadd is enabled, provision the invited user's IdP account
+    // so they can log in via OIDC immediately. Fire-and-forget: the invite
+    // itself must not fail if provisioning does; the periodic cron run is a
+    // backstop.
+    AutoaddInvitedHandler.ensureIdPUsersByEmails([email]).catch(error => {
+      logger.error({ error, email }, 'OIDC autoadd failed for invited user')
+    })
 
     // Send notification and email
     await CollaboratorsInviteHandler._sendMessages(projectId, sendingUser, {

@@ -1,0 +1,1 @@
+*/15 * * * *    root  /overleaf/cron/autoadd-invited.sh >> /var/log/overleaf/cron-autoadd-invited.log 2>&1
