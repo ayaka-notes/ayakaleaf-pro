@@ -40,6 +40,15 @@ type GitSyncExportModalProps = {
   setModalStatus: (modalStatus: GitSyncModalStatus) => void
 }
 
+// Gitea rejects repository names outside its AlphaDashDot rule (letters,
+// digits, dash, dot — no spaces), unlike GitHub and GitLab which accept
+// spaces; pre-fill with a compatible name derived from the project name so
+// the export modal doesn't start from a 422
+function giteaSafeRepoName(name: string) {
+  const safe = name.replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '')
+  return safe || 'repository'
+}
+
 const GitSyncExportModal = ({
   projectId,
   projectName,
@@ -50,7 +59,7 @@ const GitSyncExportModal = ({
 
   const [selectedOwner, setSelectedOwner] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
-  const [repoName, setRepoName] = useState(projectName)
+  const [repoName, setRepoName] = useState(giteaSafeRepoName(projectName))
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState<'public' | 'private'>('private')
 
