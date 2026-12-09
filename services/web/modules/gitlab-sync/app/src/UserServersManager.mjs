@@ -136,17 +136,18 @@ async function removeAllServers(userId) {
 }
 
 // Resolve the connection to use for a request:
-// - serverUrl given: the user's registered PAT for that server
-// - serverUrl not given: the admin-configured server via the OAuth token
+// - serverId given: the user's registered PAT for that server. The id is
+//   `${url}` or `${url}:${username}`, so several accounts on the same host
+//   stay distinguishable
+// - serverId not given: the admin-configured server via the OAuth token
 // Returns { token, api } where api is the client bound to the right server.
-async function resolveConnection(userId, serverUrl) {
-  if (!serverUrl) {
+async function resolveConnection(userId, serverId) {
+  if (!serverId) {
     const token = await TokenManager.getUserToken(userId)
     return { token, api: GitLabApiClient }
   }
-  const normalized = normalizeUrl(serverUrl)
   const doc = await GitLabSyncUserServers.findOne(normalizeQuery({ userId })).lean()
-  const server = (doc?.servers || []).find(s => normalizeUrl(s.url) === normalized)
+  const server = (doc?.servers || []).find(s => s.id === serverId)
   if (!server) {
     throw new InvalidTokenError(
       'no credentials registered for this server; add it in your account settings first',
@@ -154,7 +155,7 @@ async function resolveConnection(userId, serverUrl) {
     )
   }
   const token = await decryptPat(server.patEncrypted)
-  return { token, api: getClientForUrl(normalized) }
+  return { token, api: getClientForUrl(server.url) }
 }
 
 // Test a connection: uses the provided PAT when given, else the stored one

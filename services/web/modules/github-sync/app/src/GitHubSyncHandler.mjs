@@ -37,7 +37,7 @@ async function getGitConnState(userId) {
 
 async function getProjectState(userId, projectId) {
   let pss = null
-  const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1, serverUrl: 1 }
+  const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1, serverId: 1 }
   pss = await SyncStateManager.getProjectState(projectId, projection)
   if (!pss) {
     pss = { mergeStatus: 'need-export' }
@@ -54,7 +54,7 @@ async function getProjectState(userId, projectId) {
   }
   let canPush
   try {
-    const { token, api } = await UserServersManager.resolveConnection(userId, pss.serverUrl)
+    const { token, api } = await UserServersManager.resolveConnection(userId, pss.serverId)
     canPush = await api.getPushPermission(token, pss.repoFullName)
   } catch (err) {
     if ((err instanceof NotFoundError) ||
@@ -96,13 +96,13 @@ async function unlinkRepo(userId, projectId) {
 }
 
 
-async function listUserRepos(userId, serverUrl) {
-  const { token, api } = await UserServersManager.resolveConnection(userId, serverUrl)
+async function listUserRepos(userId, serverId) {
+  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
   return await api.listUserRepos(token)
 }
 
-async function getUserAndOrgs(userId, serverUrl) {
-  const { token, api } = await UserServersManager.resolveConnection(userId, serverUrl)
+async function getUserAndOrgs(userId, serverId) {
+  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
   return await api.getUserAndOrgs(token)
 }
 
@@ -113,7 +113,7 @@ async function getMergeOverview(userId, projectId) {
 
   if (mergeStatus === 'conflict') return null
 
-  const { token, api } = await UserServersManager.resolveConnection(userId, projectSyncState.serverUrl)
+  const { token, api } = await UserServersManager.resolveConnection(userId, projectSyncState.serverId)
   const currentVersion = await HistoryManager.latestVersion(projectId.toString())
   const isProjectUpdated = currentVersion !== lastSyncVersion
   try {
@@ -141,8 +141,8 @@ async function getMergeOverview(userId, projectId) {
   }
 }
 
-async function importRepo(userId, projectName, repoFullName, defaultBranchName, serverUrl) {
-  const { token, api } = await UserServersManager.resolveConnection(userId, serverUrl)
+async function importRepo(userId, projectName, repoFullName, defaultBranchName, serverId) {
+  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
   const defaultBranchHead = await api.getBranchHead(token, repoFullName, defaultBranchName)
   const fsPath = Path.join(Settings.path.dumpFolder, `github_import_${crypto.randomUUID()}`)
 
@@ -178,7 +178,7 @@ async function importRepo(userId, projectName, repoFullName, defaultBranchName, 
       defaultBranchName,
       lastSyncVersion: projectVersion,
       // which server the repo lives on: null = the admin-configured one
-      serverUrl: serverUrl ? String(serverUrl).replace(/\/+$/, '') : null,
+      serverId: serverId || null,
     })
   } catch (err) {
 // don't throw up
@@ -191,7 +191,7 @@ async function importRepo(userId, projectName, repoFullName, defaultBranchName, 
   return project_id
 }
 
-async function exportProject(userId, projectId, repoOptions, serverUrl) {
+async function exportProject(userId, projectId, repoOptions, serverId) {
   // only the owner may link the project, as the UI shows
   const { owner_ref } = await ProjectGetter.promises.getProject(projectId, { owner_ref: 1 })
   if (owner_ref.toString() !== userId) {
@@ -203,7 +203,7 @@ async function exportProject(userId, projectId, repoOptions, serverUrl) {
     throw new OError('Project is already linked to Git server', { projectId })
   }
 
-  const { token, api } = await UserServersManager.resolveConnection(userId, serverUrl)
+  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
 
   const { full_name: repoFullName, default_branch: defaultBranchName } =
     await api.createRepo(token, repoOptions)
@@ -240,7 +240,7 @@ async function exportProject(userId, projectId, repoOptions, serverUrl) {
     lastSyncVersion: currentVersion,
     repoFullName,
     // which server the repo lives on: null = the admin-configured one
-    serverUrl: serverUrl ? String(serverUrl).replace(/\/+$/, '') : null,
+    serverId: serverId || null,
   })
 }
 

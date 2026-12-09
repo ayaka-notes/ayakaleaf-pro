@@ -47,14 +47,14 @@ async function getProjectState(req, res) {
 
 async function getUserAndOrgs(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const userAndOrgs = await GitLabSyncHandler.getUserAndOrgs(userId, req.query.serverUrl)
+  const userAndOrgs = await GitLabSyncHandler.getUserAndOrgs(userId, req.query.serverId)
   res.json(userAndOrgs)
 }
 async function listUserRepos(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
 
   try {
-    const repos = await GitLabSyncHandler.listUserRepos(userId, req.query.serverUrl)
+    const repos = await GitLabSyncHandler.listUserRepos(userId, req.query.serverId)
     res.json({ repos })
 
   } catch (err) {
@@ -88,10 +88,10 @@ async function getMergeOverview(req, res) {
 // Import a GitLab repository as a new project
 async function importRepo(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const { name, fullName, defaultBranchName, serverUrl } = req.body
+  const { name, fullName, defaultBranchName, serverId } = req.body
 
   try {
-    const projectId = await GitLabSyncHandler.importRepo(userId, name, fullName, defaultBranchName, serverUrl)
+    const projectId = await GitLabSyncHandler.importRepo(userId, name, fullName, defaultBranchName, serverId)
     ProjectAuditLogHandler.addEntryInBackground(
       projectId,
       'integration-repo-linked',
@@ -201,7 +201,7 @@ async function exportProject(req, res) {
   const { project_id: projectId } = req.params
 
   try {
-    await GitLabSyncHandler.exportProject(userId, projectId, req.body, req.body.serverUrl)
+    await GitLabSyncHandler.exportProject(userId, projectId, req.body, req.body.serverId)
 
   } catch (err) {
     const info = OError.getFullInfo(err)

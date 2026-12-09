@@ -50,23 +50,39 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
   } = useAsync<GitSyncReposResponse>()
 
   // Git servers the user has registered themselves (PAT auth); the empty
-  // selection means the instance's OAuth-connected server
+  // selection means the instance's OAuth-connected server. Options carry the
+  // server ID (`url` or `url:username`), so several accounts on one host stay
+  // distinguishable.
   const [servers, setServers] = useState<GitServer[]>([])
   const [selectedServer, setSelectedServer] = useState<string>('')
+  const [oauthLinked, setOauthLinked] = useState(false)
+  const [serversLoaded, setServersLoaded] = useState(false)
 
   useEffect(() => {
-    getJSON<{ servers?: GitServer[] }>('/user/gitea-sync/servers')
-      .then(res => setServers(res?.servers || []))
+    Promise.all([
+      getJSON<{ servers?: GitServer[] }>('/user/gitea-sync/servers').catch(() => ({ servers: [] as GitServer[] })),
+      getJSON<boolean>('/user/gitea-sync/status').catch(() => false),
+    ])
+      .then(([srvRes, connected]) => {
+        const list = srvRes?.servers || []
+        setServers(list)
+        setOauthLinked(Boolean(connected))
+        // default to the OAuth server when it is linked, else the first
+        // registered server: never leave the select on a value with no option
+        setSelectedServer(connected ? '' : (list[0]?.id ?? ''))
+      })
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
+      .finally(() => setServersLoaded(true))
   }, [])
 
   useEffect(() => {
+    if (!serversLoaded) return
     const url = selectedServer
-      ? '/user/gitea-sync/repos?serverUrl=' + encodeURIComponent(selectedServer)
+      ? '/user/gitea-sync/repos?serverId=' + encodeURIComponent(selectedServer)
       : '/user/gitea-sync/repos'
     runAsync(getJSON(url))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
-  }, [runAsync, selectedServer])
+  }, [runAsync, selectedServer, serversLoaded])
 
   const reposExist = data?.repos != null
   const repos = reposExist ? data.repos : []
@@ -91,7 +107,7 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
 
     runAsyncImport(
       postJSON('/project/new/gitea-sync', {
-        body: selectedServer ? { ...repo, serverUrl: selectedServer } : repo
+        body: selectedServer ? { ...repo, serverId: selectedServer } : repo
       })
     )
       .then(data => {
@@ -118,10 +134,20 @@ function ImportFromGiteaModalContent({ handleHide }: { handleHide: () => void })
               onChange={e => setSelectedServer(e.target.value)}
               disabled={isLoading || isImporting}
             >
+              {oauthLinked ? (
+
+                <option value="">{t('git_server_instance_default')}</option>
+
+              ) : null}
+
               {servers.map(server => (
-                <option key={server.id} value={server.url}>
+
+                <option key={server.id} value={server.id}>
+
                   {server.url}{server.username ? ` (${server.username})` : ''}
+
                 </option>
+
               ))}
             </OLFormSelect>
           </div>

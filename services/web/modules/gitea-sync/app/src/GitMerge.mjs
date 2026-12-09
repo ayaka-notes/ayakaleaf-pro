@@ -48,7 +48,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
     claimConflictIsResolved && mergeStatus !== 'conflict'
   ) return { mergeStatus, repoFullName, unmergedBranchName }
 
-  const { token, api } = await UserServersManager.resolveConnection(userId, projectSyncState.serverUrl)
+  const { token, api } = await UserServersManager.resolveConnection(userId, projectSyncState.serverId)
 
   await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
 
