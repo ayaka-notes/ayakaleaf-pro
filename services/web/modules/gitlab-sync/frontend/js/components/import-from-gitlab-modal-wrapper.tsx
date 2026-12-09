@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useAsync from '@/shared/hooks/use-async'
 import { debugConsole } from '@/utils/debugging'
@@ -17,6 +17,7 @@ import {
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
+import OLFormSelect from '@/shared/components/ol/ol-form-select'
 import Notification from '@/shared/components/notification'
 import { GitSyncExposedSettings } from '../types/git-sync-types'
 
@@ -30,8 +31,15 @@ type GitSyncReposResponse = {
   repos?: GitSyncRepo[]
 }
 
+type GitServer = {
+  id: string
+  url: string
+  username: string | null
+}
+
 function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }) {
   const { t } = useTranslation()
+  const { gitlabSyncOAuthLink } = useInstanceFeatures()
   const { appName, gitlabUrl } = getMeta('ol-ExposedSettings') as GitSyncExposedSettings
 
   const {
@@ -42,10 +50,42 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
     runAsync,
   } = useAsync<GitSyncReposResponse>()
 
+  // Git servers the user has registered themselves (PAT auth); the empty
+  // selection means the instance's OAuth-connected server. Options carry the
+  // server ID (`url` or `url:username`), so several accounts on one host stay
+  // distinguishable.
+  const [servers, setServers] = useState<GitServer[]>([])
+  const [selectedServer, setSelectedServer] = useState<string>('')
+  const [oauthLinked, setOauthLinked] = useState(false)
+  const [serversLoaded, setServersLoaded] = useState(false)
+  // web URL of the server selection; undefined = the admin server
+  const selectedServerUrl = servers.find(s => s.id === selectedServer)?.url
+
   useEffect(() => {
-    runAsync(getJSON('/user/gitlab-sync/repos'))
+    Promise.all([
+      getJSON<{ servers?: GitServer[] }>('/user/gitlab-sync/servers').catch(() => ({ servers: [] as GitServer[] })),
+      getJSON<{ oauthLinked?: boolean }>('/user/gitlab-sync/status').catch(() => false),
+    ])
+      .then(([srvRes, connected]) => {
+        const list = srvRes?.servers || []
+        setServers(list)
+        setOauthLinked(Boolean(connected?.oauthLinked))
+        // default to the OAuth server when it is linked, else the first
+        // registered server: never leave the select on a value with no option
+        setSelectedServer(connected?.oauthLinked ? '' : (list[0]?.id ?? ''))
+      })
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
-  }, [runAsync])
+      .finally(() => setServersLoaded(true))
+  }, [])
+
+  useEffect(() => {
+    if (!serversLoaded) return
+    const url = selectedServer
+      ? '/user/gitlab-sync/repos?serverId=' + encodeURIComponent(selectedServer)
+      : '/user/gitlab-sync/repos'
+    runAsync(getJSON(url))
+      .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
+  }, [runAsync, selectedServer, serversLoaded])
 
   const reposExist = data?.repos != null
   const repos = reposExist ? data.repos : []
@@ -70,7 +110,7 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
 
     runAsyncImport(
       postJSON('/project/new/gitlab-sync', {
-        body: repo
+        body: selectedServer ? { ...repo, serverId: selectedServer } : repo
       })
     )
       .then(data => {
@@ -86,6 +126,36 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
       </OLModalHeader>
 
       <OLModalBody>
+        {servers.length > 0 ? (
+          <div className="mb-3">
+            <label className="form-label" htmlFor="gitlab-import-server">
+              {t('git_server_url_label')}
+            </label>
+            <OLFormSelect
+              id="gitlab-import-server"
+              value={selectedServer}
+              onChange={e => setSelectedServer(e.target.value)}
+              disabled={isLoading || isImporting}
+            >
+              {oauthLinked ? (
+
+                <option value="">{t('git_server_instance_default')}</option>
+
+              ) : null}
+
+              {servers.map(server => (
+
+                <option key={server.id} value={server.id}>
+
+                  {server.url}{server.username ? ` (${server.username})` : ''}
+
+                </option>
+
+              ))}
+            </OLFormSelect>
+          </div>
+        ) : null}
+
         {isLoading && (
           <span>
             <OLSpinner size="sm" className="me-2"/>
@@ -114,12 +184,16 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
             <p>
               {t('link_to_x_description', { provider: 'GitLab', appName })}
             </p>
-            <OLButton
-              variant="secondary"
-              href="/user/gitlab-sync/oauth2"
-            >
-              {t('link_to_x', { provider: 'GitLab' })}
-            </OLButton>
+            {gitlabSyncOAuthLink ? (
+              <OLButton
+                variant="secondary"
+                href="/user/gitlab-sync/oauth2"
+              >
+                {t('link_to_x', { provider: 'GitLab' })}
+              </OLButton>
+            ) : (
+              <p className="small">{t('git_sync_oauth_disabled_hint')}</p>
+            )}
           </div>
         )}
 
@@ -143,7 +217,7 @@ function ImportFromGitLabModalContent({ handleHide }: { handleHide: () => void }
                             {repo.name}
                             <div className="small">
                               <a
-                                href={`${gitlabUrl}/${repo.fullName}`}
+                                href={`${selectedServerUrl || gitlabUrl}/${repo.fullName}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >

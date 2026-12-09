@@ -18,6 +18,7 @@ import useInstanceFeatures from '@modules/instance-features/frontend/js/use-inst
 
 const GitLabSyncWidgetInner = function GitLabSyncWidget() {
   const { t } = useTranslation()
+  const { gitlabSyncOAuthLink } = useInstanceFeatures()
   const { appName } = getMeta('ol-ExposedSettings')
 
   const {
@@ -26,7 +27,7 @@ const GitLabSyncWidgetInner = function GitLabSyncWidget() {
     runAsync: runAsyncConnCheck,
     data: isConnected,
     setData: setConnState,
-  } = useAsync<boolean>()
+  } = useAsync<{ oauthLinked?: boolean }>()
 
   const {
     isLoading: isUnlinking,
@@ -48,7 +49,7 @@ const GitLabSyncWidgetInner = function GitLabSyncWidget() {
 
   const handleUnlink = useCallback(() => {
     runAsyncUnlink(postJSON('/user/gitlab-sync/unlink'))
-      .then(() => setConnState(false))
+      .then(() => setConnState({ oauthLinked: false }))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
       .finally(() => setShowUnlinkModal(false))
   }, [runAsyncUnlink])
@@ -109,7 +110,7 @@ const GitLabSyncWidgetInner = function GitLabSyncWidget() {
         </div>
 
         <div>
-          {isConnected ? (
+          {isConnected?.oauthLinked ? (
             <OLButton
               variant="danger-ghost"
               onClick={() => setShowUnlinkModal(true)}
@@ -124,14 +125,14 @@ const GitLabSyncWidgetInner = function GitLabSyncWidget() {
             >
               {t('reconnect')}
             </OLButton>
-          ) : (
+          ) : gitlabSyncOAuthLink ? (
             <OLButton
               variant="secondary"
               href="/user/gitlab-sync/oauth2"
             >
               {t('link')}
             </OLButton>
-          )}
+          ) : null}
         </div>
       </div>
 

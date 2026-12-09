@@ -18,6 +18,7 @@ import useInstanceFeatures from '@modules/instance-features/frontend/js/use-inst
 
 const GiteaSyncWidgetInner = function GiteaSyncWidget() {
   const { t } = useTranslation()
+  const { giteaSyncOAuthLink } = useInstanceFeatures()
   const { appName } = getMeta('ol-ExposedSettings')
 
   const {
@@ -26,7 +27,7 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
     runAsync: runAsyncConnCheck,
     data: isConnected,
     setData: setConnState,
-  } = useAsync<boolean>()
+  } = useAsync<{ oauthLinked?: boolean }>()
 
   const {
     isLoading: isUnlinking,
@@ -48,7 +49,7 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
 
   const handleUnlink = useCallback(() => {
     runAsyncUnlink(postJSON('/user/gitea-sync/unlink'))
-      .then(() => setConnState(false))
+      .then(() => setConnState({ oauthLinked: false }))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
       .finally(() => setShowUnlinkModal(false))
   }, [runAsyncUnlink])
@@ -109,7 +110,7 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
         </div>
 
         <div>
-          {isConnected ? (
+          {isConnected?.oauthLinked ? (
             <OLButton
               variant="danger-ghost"
               onClick={() => setShowUnlinkModal(true)}
@@ -124,14 +125,14 @@ const GiteaSyncWidgetInner = function GiteaSyncWidget() {
             >
               {t('reconnect')}
             </OLButton>
-          ) : (
+          ) : giteaSyncOAuthLink ? (
             <OLButton
               variant="secondary"
               href="/user/gitea-sync/oauth2"
             >
               {t('link')}
             </OLButton>
-          )}
+          ) : null}
         </div>
       </div>
 

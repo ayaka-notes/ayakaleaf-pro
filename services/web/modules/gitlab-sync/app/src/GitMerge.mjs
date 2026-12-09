@@ -3,10 +3,9 @@ import pLimit from 'p-limit'
 import { createHash } from 'crypto'
 import logger from '@overleaf/logger'
 import SyncStateManager from './SyncStateManager.mjs'
-import api from './GitLabApiClient.mjs'
 import HistoryManager from './HistoryManager.mjs'
 import { GitConflictError, GitNotLinkedError, NotFoundError } from './GitSyncErrors.mjs'
-import TokenManager from './TokenManager.mjs'
+import UserServersManager from './UserServersManager.mjs'
 import LockManager from '../../../../app/src/infrastructure/LockManager.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
 import EditorController from '../../../../app/src/Features/Editor/EditorController.mjs'
@@ -47,9 +46,9 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
   if (
     !claimConflictIsResolved && mergeStatus === 'conflict' ||
     claimConflictIsResolved && mergeStatus !== 'conflict'
-  ) return { mergeStatus, repoFullName, unmergedBranchName }
+  ) return { mergeStatus, repoFullName, unmergedBranchName, serverUrl: projectSyncState.serverUrl ?? null }
 
-  const token = await TokenManager.getUserToken(userId)
+  const { token, api } = await UserServersManager.resolveConnection(userId, projectSyncState.serverId)
 
   await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
 
@@ -72,7 +71,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
           if (err instanceof NotFoundError) return false
           throw err
         })
-      if (branchExists) return { mergeStatus, repoFullName, unmergedBranchName }
+      if (branchExists) return { mergeStatus, repoFullName, unmergedBranchName, serverUrl: projectSyncState.serverUrl ?? null }
       // The branch was deleted unmerged and its commits may be gone: rebuild
       // it from the Overleaf history, as after a force push
       syncStatus = 'diverged'
@@ -85,6 +84,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
 
     case 'clean':
       newUnmergedBranchName = await resolveCleanSyncState(
+        api,
         token,
         userId,
         projectSyncState,
@@ -96,6 +96,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
 
     case 'conflict':
       newUnmergedBranchName = await resolveConflictSyncState(
+        api,
         token,
         userId,
         projectSyncState,
@@ -106,6 +107,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
 
     case 'diverged':
       newUnmergedBranchName = await resolveDetachedSyncState(
+        api,
         token,
         userId,
         projectSyncState,
@@ -120,11 +122,12 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
   }
 
   const newMergeStatus = newUnmergedBranchName ? 'conflict' : 'clean'
-  return { mergeStatus: newMergeStatus, repoFullName, unmergedBranchName: newUnmergedBranchName }
+  return { mergeStatus: newMergeStatus, repoFullName, unmergedBranchName: newUnmergedBranchName, serverUrl: projectSyncState.serverUrl ?? null }
 }
 
 // ----------- clean flow
 async function resolveCleanSyncState(
+  api,
   token,
   userId,
   projectSyncState,
@@ -142,6 +145,7 @@ async function resolveCleanSyncState(
     // Need to apply only GL changes
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -161,6 +165,7 @@ async function resolveCleanSyncState(
   // Possible changes in OL
   const olBranchHead =
     await exportChangesToGit({
+      api,
       token,
       projectId,
       repoFullName,
@@ -180,6 +185,7 @@ async function resolveCleanSyncState(
 
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -193,6 +199,7 @@ async function resolveCleanSyncState(
   if (fastForward) {
     const lastSyncCommit = olBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -204,6 +211,7 @@ async function resolveCleanSyncState(
   }
 
   const { mergeCommit, conflict } = await mergeTempBranch(
+    api,
     token,
     repoFullName,
     defaultBranchName,
@@ -222,6 +230,7 @@ async function resolveCleanSyncState(
   } else {
     const lastSyncCommit = mergeCommit
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -235,6 +244,7 @@ async function resolveCleanSyncState(
 
 // ----------- conflict flow
 async function resolveConflictSyncState(
+  api,
   token,
   userId,
   projectSyncState,
@@ -247,6 +257,7 @@ async function resolveConflictSyncState(
   if (currentVersion === conflictVersion) {
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -270,6 +281,7 @@ async function resolveConflictSyncState(
   const tempBranchName = generateBranchName()
 
   const newOlBranchHead = await exportChangesToGit({
+    api,
     token,
     projectId,
     repoFullName,
@@ -286,6 +298,7 @@ async function resolveConflictSyncState(
     // nothing to push to GL
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -306,6 +319,7 @@ async function resolveConflictSyncState(
 
   // merge
   const { mergeCommit, conflict } = await mergeTempBranch(
+    api,
     token,
     repoFullName,
     defaultBranchName,
@@ -326,6 +340,7 @@ async function resolveConflictSyncState(
     // merge succeeded
     const lastSyncCommit = mergeCommit
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -347,6 +362,7 @@ async function resolveConflictSyncState(
 // ----------- detached flow
 // GL repo was force pushed, lastSync commit possibly unavailable
 async function resolveDetachedSyncState(
+  api,
   token,
   userId,
   projectSyncState,
@@ -360,6 +376,7 @@ async function resolveDetachedSyncState(
   if (currentVersion === projectSyncState.lastSyncVersion) {
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -373,7 +390,7 @@ async function resolveDetachedSyncState(
   // Need to compare lastSync OL version (base), current OL version (local) and GL version (remote)
   const baseSnapshot = await HistoryManager.getProjectSnapshot(projectId, projectSyncState.lastSyncVersion)
   const localSnapshot = await HistoryManager.getProjectSnapshot(projectId, currentVersion)
-  const remoteBlobMap = await getGitBlobMap(token, repoFullName, defaultBranchHead)
+  const remoteBlobMap = await getGitBlobMap(api, token, repoFullName, defaultBranchHead)
 
   const {
     cleanLocalEntries,
@@ -383,6 +400,7 @@ async function resolveDetachedSyncState(
     hasConflicts,
     hasChanges
   } = buildDetachedSyncPlan({
+    api,
     token,
     repoFullName,
     projectId,
@@ -407,6 +425,7 @@ async function resolveDetachedSyncState(
     let lastSyncCommit = defaultBranchHead
     if (cleanLocalEntries.length !== 0) {
       const { commit } = await commitEntries({
+        api,
         token,
         repoFullName,
         parentBlobMap: remoteBlobMap,
@@ -418,6 +437,7 @@ async function resolveDetachedSyncState(
       lastSyncCommit = commit || defaultBranchHead
     }
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -448,6 +468,7 @@ async function resolveDetachedSyncState(
 
   // default branch: --- H --- B
   const base = await commitEntries({
+    api,
     token,
     repoFullName,
     parentBlobMap: remoteBlobMap,
@@ -460,6 +481,7 @@ async function resolveDetachedSyncState(
 
   // default branch: --- H --- B --- GL
   const remoteChanges = await commitEntries({
+    api,
     token,
     repoFullName,
     parentBlobMap: base.blobMap,
@@ -473,6 +495,7 @@ async function resolveDetachedSyncState(
   // temp branch: --- H --- B --- OL
   const tempBranchName = generateBranchName()
   const olChanges = await commitEntries({
+    api,
     token,
     repoFullName,
     parentBlobMap: base.blobMap,
@@ -484,6 +507,7 @@ async function resolveDetachedSyncState(
 
   // merge: default <- temp (GL <- OL)
   const { mergeCommit, conflict } = await mergeTempBranch(
+    api,
     token,
     repoFullName,
     defaultBranchName,
@@ -494,6 +518,7 @@ async function resolveDetachedSyncState(
   if (!conflict) {
     const lastSyncCommit = mergeCommit
     const lastSyncVersion = await applyGitSnapshotToProject({
+      api,
       token,
       userId,
       projectId,
@@ -516,7 +541,7 @@ async function resolveDetachedSyncState(
 }
 
 // ----------- Helpers
-async function applyGitSnapshotToProject({ token, userId, projectId, repoFullName, lastSyncCommit }) {
+async function applyGitSnapshotToProject({ api, token, userId, projectId, repoFullName, lastSyncCommit }) {
 
   const invalidFiles = []
   const updates = []
@@ -524,7 +549,7 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
 
   const currentVersion = await HistoryManager.latestVersion(projectId)
   const historySnapshot = await HistoryManager.getProjectSnapshot(projectId, currentVersion)
-  const blobMap = await getGitBlobMap(token, repoFullName, lastSyncCommit)
+  const blobMap = await getGitBlobMap(api, token, repoFullName, lastSyncCommit)
   const blobPaths = new Set()
 
   for (const [path, sha] of Object.entries(blobMap)) {
@@ -584,6 +609,7 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
 }
 
 function buildDetachedSyncPlan({
+  api,
   token,
   repoFullName,
   projectId,
@@ -661,6 +687,7 @@ function buildDetachedSyncPlan({
 // on branch when startSha is not given, else on a new branch at startSha.
 // Resolves to { commit, blobMap }, commit is null when nothing changed.
 async function commitEntries({
+  api,
   token,
   repoFullName,
   parentBlobMap,
@@ -708,6 +735,7 @@ async function commitEntries({
 }
 
 async function mergeTempBranch(
+  api,
   token,
   repoFullName,
   branchName,
@@ -737,6 +765,7 @@ async function mergeTempBranch(
 // of baseCommit: on branch, whose head is baseCommit, or with startSha on
 // the new branch created at startSha (= baseCommit)
 async function exportChangesToGit({
+  api,
   token,
   projectId,
   repoFullName,
@@ -798,9 +827,10 @@ async function exportChangesToGit({
   const deleteEntries = [...deletePaths].map(path => ({ path, sha: null }))
   const entries = [...deleteEntries, ...upsertEntries]
 
-  const parentBlobMap = await getGitBlobMap(token, repoFullName, baseCommit)
+  const parentBlobMap = await getGitBlobMap(api, token, repoFullName, baseCommit)
 
   const { commit } = await commitEntries({
+    api,
     token,
     repoFullName,
     parentBlobMap,
@@ -820,7 +850,7 @@ function generateBranchName() {
   return `overleaf-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
 }
 
-async function getGitBlobMap(token, repoFullName, commit) {
+async function getGitBlobMap(api, token, repoFullName, commit) {
   const blobEntries = await api.listBlobsAtCommit(token, repoFullName, commit)
   return Object.fromEntries(
     blobEntries.map(({ path, sha }) => [path, sha])

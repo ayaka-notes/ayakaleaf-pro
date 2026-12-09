@@ -108,7 +108,10 @@ function gitlabWidget() {
 }
 
 function connectionStatus() {
-  return cy.request('/user/gitlab-sync/status').its('body')
+  // the endpoint returns { connected, oauthLinked, serverCount }; the
+  // boolean the assertions care about is `connected` (OAuth link or a
+  // registered PAT server)
+  return cy.request('/user/gitlab-sync/status').its('body').its('connected')
 }
 
 function projectSyncState(projectId: string) {

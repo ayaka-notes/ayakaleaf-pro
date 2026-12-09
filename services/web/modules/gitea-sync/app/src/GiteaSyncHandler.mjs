@@ -11,10 +11,9 @@ import ProjectUploadManager from '../../../../app/src/Features/Uploads/ProjectUp
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
 import { SizeLimitedStream } from '../../../../app/src/infrastructure/FileWriter.mjs'
-import api from './GiteaApiClient.mjs'
 import SyncStateManager from './SyncStateManager.mjs'
 import HistoryManager from './HistoryManager.mjs'
-import TokenManager from './TokenManager.mjs'
+import UserServersManager from './UserServersManager.mjs'
 import {
   GitNotLinkedError,
   InvalidTokenError,
@@ -24,7 +23,7 @@ import {
 
 async function getGitConnState(userId) {
   try {
-    const token = await TokenManager.getUserToken(userId)
+    const { token, api } = await UserServersManager.resolveConnection(userId)
     await api.getUser(token)
     return true
   } catch (err) {
@@ -38,7 +37,7 @@ async function getGitConnState(userId) {
 
 async function getProjectState(userId, projectId) {
   let pss = null
-  const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1 }
+  const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1, serverId: 1, serverUrl: 1 }
   pss = await SyncStateManager.getProjectState(projectId, projection)
   if (!pss) {
     pss = { mergeStatus: 'need-export' }
@@ -55,7 +54,7 @@ async function getProjectState(userId, projectId) {
   }
   let canPush
   try {
-    const token = await TokenManager.getUserToken(userId)
+    const { token, api } = await UserServersManager.resolveConnection(userId, pss.serverId)
     canPush = await api.getPushPermission(token, pss.repoFullName)
   } catch (err) {
     if ((err instanceof NotFoundError) ||
@@ -97,13 +96,13 @@ async function unlinkRepo(userId, projectId) {
 }
 
 
-async function listUserRepos(userId) {
-  const token = await TokenManager.getUserToken(userId)
+async function listUserRepos(userId, serverId) {
+  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
   return await api.listUserRepos(token)
 }
 
-async function getUserAndOrgs(userId) {
-  const token = await TokenManager.getUserToken(userId)
+async function getUserAndOrgs(userId, serverId) {
+  const { token, api } = await UserServersManager.resolveConnection(userId, serverId)
   return await api.getUserAndOrgs(token)
 }
 
@@ -114,7 +113,7 @@ async function getMergeOverview(userId, projectId) {
 
   if (mergeStatus === 'conflict') return null
 
-  const token = await TokenManager.getUserToken(userId)
+  const { token, api } = await UserServersManager.resolveConnection(userId, projectSyncState.serverId)
   const currentVersion = await HistoryManager.latestVersion(projectId.toString())
   const isProjectUpdated = currentVersion !== lastSyncVersion
   try {
@@ -142,8 +141,8 @@ async function getMergeOverview(userId, projectId) {
   }
 }
 
-async function importRepo(userId, projectName, repoFullName, defaultBranchName) {
-  const token = await TokenManager.getUserToken(userId)
+async function importRepo(userId, projectName, repoFullName, defaultBranchName, serverId) {
+  const { token, api, serverUrl } = await UserServersManager.resolveConnection(userId, serverId)
   const defaultBranchHead = await api.getBranchHead(token, repoFullName, defaultBranchName)
   const fsPath = Path.join(Settings.path.dumpFolder, `gitea_import_${crypto.randomUUID()}`)
 
@@ -177,7 +176,10 @@ async function importRepo(userId, projectName, repoFullName, defaultBranchName) 
       mergeStatus: 'clean',
       lastSyncCommit: defaultBranchHead,
       defaultBranchName,
-      lastSyncVersion: projectVersion
+      lastSyncVersion: projectVersion,
+      // which server the repo lives on: null = the admin-configured one
+      serverId: serverId || null,
+      serverUrl: serverUrl || null,
     })
   } catch (err) {
 // don't throw up
@@ -190,7 +192,7 @@ async function importRepo(userId, projectName, repoFullName, defaultBranchName) 
   return project_id
 }
 
-async function exportProject(userId, projectId, repoOptions) {
+async function exportProject(userId, projectId, repoOptions, serverId) {
   // only the owner may link the project, as the UI shows
   const { owner_ref } = await ProjectGetter.promises.getProject(projectId, { owner_ref: 1 })
   if (owner_ref.toString() !== userId) {
@@ -202,7 +204,7 @@ async function exportProject(userId, projectId, repoOptions) {
     throw new OError('Project is already linked to Git server', { projectId })
   }
 
-  const token = await TokenManager.getUserToken(userId)
+  const { token, api, serverUrl } = await UserServersManager.resolveConnection(userId, serverId)
 
   // the project is created empty, the initial commit creates its default branch
   const { full_name: repoFullName, default_branch: defaultBranchName } =
@@ -236,6 +238,9 @@ async function exportProject(userId, projectId, repoOptions) {
     lastSyncCommit: initialCommit,
     lastSyncVersion: currentVersion,
     repoFullName,
+    // which server the repo lives on: null = the admin-configured one
+    serverId: serverId || null,
+    serverUrl: serverUrl || null,
   })
 }
 

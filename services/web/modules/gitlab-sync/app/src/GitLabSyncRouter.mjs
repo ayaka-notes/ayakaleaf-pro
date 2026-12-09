@@ -18,20 +18,57 @@ export default {
       next()
     })
 
-    // start the GitLab OAuth flow by redirecting to GitLab authorization page
+    // start the GitLab OAuth flow by redirecting to GitLab authorization page.
+    // GITLAB_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off:
+    // both the start route and the callback are skipped, so no OAuth token
+    // can be obtained through this instance
+    if (Settings.gitlabSync.oauthLinkEnabled) {
+      webRouter.get(
+        '/user/gitlab-sync/oauth2',
+        AuthenticationController.requireLogin(),
+        requireGitLab,
+        GitLabSyncController.oauth2
+      )
+
+      // callback for GitLab OAuth flow
+      webRouter.get(
+        '/user/gitlab-sync/oauth2/callback',
+        AuthenticationController.requireLogin(),
+        requireGitLab,
+        GitLabSyncController.oauth2Callback
+      )
+    }
+
+    // user-defined git servers, authenticated with a personal access token
     webRouter.get(
-      '/user/gitlab-sync/oauth2',
+      '/user/gitlab-sync/servers',
       AuthenticationController.requireLogin(),
       requireGitLab,
-      GitLabSyncController.oauth2
+      GitLabSyncController.listUserServers
     )
 
-    // callback for GitLab OAuth flow
-    webRouter.get(
-      '/user/gitlab-sync/oauth2/callback',
+    // register (or re-register) a server with a PAT
+    webRouter.post(
+      '/user/gitlab-sync/servers',
       AuthenticationController.requireLogin(),
       requireGitLab,
-      GitLabSyncController.oauth2Callback
+      GitLabSyncController.addUserServer
+    )
+
+    // test a connection: with the PAT in the body, or a stored one
+    webRouter.post(
+      '/user/gitlab-sync/servers/test',
+      AuthenticationController.requireLogin(),
+      requireGitLab,
+      GitLabSyncController.testUserServer
+    )
+
+    // remove a registered server (id from GET /user/gitlab-sync/servers)
+    webRouter.delete(
+      '/user/gitlab-sync/servers/:id',
+      AuthenticationController.requireLogin(),
+      requireGitLab,
+      GitLabSyncController.removeUserServer
     )
 
     // unlink GitLab account

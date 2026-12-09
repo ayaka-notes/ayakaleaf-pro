@@ -9,6 +9,7 @@ import ProjectAuditLogHandler from '../../../../app/src/Features/Project/Project
 import Csrf from '../../../../app/src/infrastructure/Csrf.mjs'
 import GiteaSyncHandler from './GiteaSyncHandler.mjs'
 import TokenManager from './TokenManager.mjs'
+import UserServersManager from './UserServersManager.mjs'
 import api from './GiteaApiClient.mjs'
 import { doGitMerge } from './GitMerge.mjs'
 import { InvalidTokenError } from './GitSyncErrors.mjs'
@@ -17,8 +18,11 @@ async function getConnectionStatus(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
 
   try {
-    const isConnected = await GiteaSyncHandler.getGitConnState(userId)
-    res.json(isConnected)
+    const oauthLinked = await GiteaSyncHandler.getGitConnState(userId)
+    const servers = await UserServersManager.listServers(userId)
+    // a registered PAT server counts as a connection for the editor flows;
+    // oauthLinked alone drives the settings widget's Unlink button
+    res.json({ connected: oauthLinked || servers.length > 0, oauthLinked, serverCount: servers.length })
   } catch (err) {
     const info = OError.getFullInfo(err)
     const errStatus  = info?.status || 500
@@ -46,14 +50,14 @@ async function getProjectState(req, res) {
 
 async function getUserAndOrgs(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const userAndOrgs = await GiteaSyncHandler.getUserAndOrgs(userId)
+  const userAndOrgs = await GiteaSyncHandler.getUserAndOrgs(userId, req.query.serverId)
   res.json(userAndOrgs)
 }
 async function listUserRepos(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
 
   try {
-    const repos = await GiteaSyncHandler.listUserRepos(userId)
+    const repos = await GiteaSyncHandler.listUserRepos(userId, req.query.serverId)
     res.json({ repos })
 
   } catch (err) {
@@ -87,10 +91,10 @@ async function getMergeOverview(req, res) {
 // Import a Gitea repository as a new project
 async function importRepo(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const { name, fullName, defaultBranchName } = req.body
+  const { name, fullName, defaultBranchName, serverId } = req.body
 
   try {
-    const projectId = await GiteaSyncHandler.importRepo(userId, name, fullName, defaultBranchName)
+    const projectId = await GiteaSyncHandler.importRepo(userId, name, fullName, defaultBranchName, serverId)
     ProjectAuditLogHandler.addEntryInBackground(
       projectId,
       'integration-repo-linked',
@@ -200,7 +204,7 @@ async function exportProject(req, res) {
   const { project_id: projectId } = req.params
 
   try {
-    await GiteaSyncHandler.exportProject(userId, projectId, req.body)
+    await GiteaSyncHandler.exportProject(userId, projectId, req.body, req.body.serverId)
 
   } catch (err) {
     const info = OError.getFullInfo(err)
@@ -262,7 +266,68 @@ async function unlinkRepo(req, res) {
   )
   res.sendStatus(200)
 }
+// ---------------- user-defined servers (PAT auth) ---------------- //
+
+// List the git servers the user has registered themselves
+async function listUserServers(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  try {
+    const servers = await UserServersManager.listServers(userId)
+    res.json({ servers })
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.error({ info, userId }, 'Error listing user git servers')
+    res.status(info?.status || 500).json({ message: err.message })
+  }
+}
+
+// Register a server with a personal access token.
+// Expected req.body: { url, username?, pat }
+async function addUserServer(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const { url, username, pat } = req.body || {}
+  try {
+    const check = await UserServersManager.addServer(userId, { url, username, pat })
+    res.json({ success: true, check })
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.warn({ info, userId }, 'Error adding user git server')
+    res.status(info?.status || 500).json({ message: err.message })
+  }
+}
+
+// Remove a registered server (id comes from the list endpoint)
+async function removeUserServer(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  try {
+    await UserServersManager.removeServer(userId, req.params.id)
+    res.json({ success: true })
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.error({ info, userId }, 'Error removing user git server')
+    res.status(info?.status || 500).json({ message: err.message })
+  }
+}
+
+// Test a connection: with the PAT from the request body, or the stored one
+async function testUserServer(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const { url, username, pat } = req.body || {}
+  try {
+    const result = await UserServersManager.testConnection(userId, { url, username, pat })
+    res.json(result)
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.warn({ info, userId }, 'Error testing user git server')
+    res.status(info?.status || 500).json({ ok: false, message: err.message })
+  }
+}
+
 export default {
+  listUserServers: expressify(listUserServers),
+  addUserServer: expressify(addUserServer),
+  removeUserServer: expressify(removeUserServer),
+  testUserServer: expressify(testUserServer),
   getConnectionStatus: expressify(getConnectionStatus),
   getProjectState: expressify(getProjectState),
   oauth2: expressify(oauth2),
