@@ -19,7 +19,9 @@ export default {
     })
 
     // start the GitLab OAuth flow by redirecting to GitLab authorization page.
-    // GITLAB_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off
+    // GITLAB_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off:
+    // both the start route and the callback are skipped, so no OAuth token
+    // can be obtained through this instance
     if (Settings.gitlabSync.oauthLinkEnabled) {
       webRouter.get(
         '/user/gitlab-sync/oauth2',
@@ -27,15 +29,15 @@ export default {
         requireGitLab,
         GitLabSyncController.oauth2
       )
-    }
 
-    // callback for GitLab OAuth flow
-    webRouter.get(
-      '/user/gitlab-sync/oauth2/callback',
-      AuthenticationController.requireLogin(),
-      requireGitLab,
-      GitLabSyncController.oauth2Callback
-    )
+      // callback for GitLab OAuth flow
+      webRouter.get(
+        '/user/gitlab-sync/oauth2/callback',
+        AuthenticationController.requireLogin(),
+        requireGitLab,
+        GitLabSyncController.oauth2Callback
+      )
+    }
 
     // user-defined git servers, authenticated with a personal access token
     webRouter.get(

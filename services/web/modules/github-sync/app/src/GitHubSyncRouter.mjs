@@ -19,7 +19,9 @@ export default {
     })
 
     // start the GitHub OAuth flow by redirecting to GitHub authorization page.
-    // GITHUB_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off
+    // GITHUB_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off:
+    // both the start route and the callback are skipped, so no OAuth token
+    // can be obtained through this instance
     if (Settings.githubSync.oauthLinkEnabled) {
       webRouter.get(
         '/user/github-sync/oauth2',
@@ -27,15 +29,15 @@ export default {
         requireGitHub,
         GitHubSyncController.oauth2
       )
-    }
 
-    // callback for GitHub OAuth flow
-    webRouter.get(
-      '/user/github-sync/oauth2/callback',
-      AuthenticationController.requireLogin(),
-      requireGitHub,
-      GitHubSyncController.oauth2Callback
-    )
+      // callback for GitHub OAuth flow
+      webRouter.get(
+        '/user/github-sync/oauth2/callback',
+        AuthenticationController.requireLogin(),
+        requireGitHub,
+        GitHubSyncController.oauth2Callback
+      )
+    }
 
     // user-defined git servers, authenticated with a personal access token
     webRouter.get(

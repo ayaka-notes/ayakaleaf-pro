@@ -19,7 +19,9 @@ export default {
     })
 
     // start the Gitea OAuth flow by redirecting to Gitea authorization page.
-    // GITEA_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off
+    // GITEA_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off:
+    // both the start route and the callback are skipped, so no OAuth token
+    // can be obtained through this instance
     if (Settings.giteaSync.oauthLinkEnabled) {
       webRouter.get(
         '/user/gitea-sync/oauth2',
@@ -27,15 +29,15 @@ export default {
         requireGitea,
         GiteaSyncController.oauth2
       )
-    }
 
-    // callback for Gitea OAuth flow
-    webRouter.get(
-      '/user/gitea-sync/oauth2/callback',
-      AuthenticationController.requireLogin(),
-      requireGitea,
-      GiteaSyncController.oauth2Callback
-    )
+      // callback for Gitea OAuth flow
+      webRouter.get(
+        '/user/gitea-sync/oauth2/callback',
+        AuthenticationController.requireLogin(),
+        requireGitea,
+        GiteaSyncController.oauth2Callback
+      )
+    }
 
     // user-defined git servers, authenticated with a personal access token
     webRouter.get(
