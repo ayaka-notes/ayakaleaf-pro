@@ -1,5 +1,5 @@
 import _ from 'lodash'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const modulePath = '../../../../app/src/Features/Project/ProjectEditorHandler'
 
@@ -428,6 +428,55 @@ describe('ProjectEditorHandler', function () {
           [{ someId: true }, { someId: true }],
         ]
         CASES.map(genCase)
+      })
+    })
+
+    describe('imageName', function () {
+      async function loadHandlerWithImages(ctx) {
+        vi.resetModules()
+        vi.doMock('@overleaf/settings', () => ({
+          default: {
+            allowedImageNames: [{ imageName: 'texlive-full:2025.1' }],
+            currentImageName: 'ghcr.io/mock/texlive-full:2026.1',
+          },
+        }))
+        ctx.handler = (await import(modulePath)).default
+      }
+
+      describe('with a stored image the deployment still offers', function () {
+        beforeEach(async function (ctx) {
+          await loadHandlerWithImages(ctx)
+          ctx.project.imageName = 'quay.io/sharelatex/texlive-full:2025.1'
+        })
+
+        it('should present the bare stored image name', function (ctx) {
+          const modelView = ctx.handler.buildProjectModelView(
+            ctx.project,
+            ctx.ownerMember,
+            ctx.members,
+            ctx.invites
+          )
+          expect(modelView.imageName).to.equal('texlive-full:2025.1')
+        })
+      })
+
+      describe('with a stored image the deployment no longer offers', function () {
+        beforeEach(async function (ctx) {
+          await loadHandlerWithImages(ctx)
+          // e.g. the operator rotated ALL_TEX_LIVE_DOCKER_IMAGES /
+          // TEX_LIVE_DOCKER_IMAGE to a newer TeX Live
+          ctx.project.imageName = 'quay.io/sharelatex/texlive-full:2023.1'
+        })
+
+        it('should present the deployment default image', function (ctx) {
+          const modelView = ctx.handler.buildProjectModelView(
+            ctx.project,
+            ctx.ownerMember,
+            ctx.members,
+            ctx.invites
+          )
+          expect(modelView.imageName).to.equal('texlive-full:2026.1')
+        })
       })
     })
   })
