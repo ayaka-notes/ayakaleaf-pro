@@ -1305,6 +1305,31 @@ module.exports = {
     railModals: [],
   },
 
+  // Instance statistics (services/web/modules/instance-stats).
+  // Kept in the defaults (not the module index) so the cron collector
+  // process sees the same setting as the web app.
+  instanceStats: {
+    enabled: process.env.INSTANCE_STATS_ENABLED === 'true',
+    retentionDays:
+      parseInt(process.env.INSTANCE_STATS_RETENTION_DAYS, 10) || 365,
+    // Retention for the 10-minute system metrics
+    fastRetentionDays:
+      parseInt(process.env.INSTANCE_STATS_FAST_RETENTION_DAYS, 10) || 14,
+    // Optional Prometheus data source for the charts. Defaults to the
+    // in-container Prometheus instance (shipped in the image, loopback only);
+    // set to '' to force the local-collection source. The API falls back to
+    // the module's own collection automatically when Prometheus is down.
+    prometheusUrl: process.env.INSTANCE_STATS_PROMETHEUS_URL || 'http://127.0.0.1:9090',
+    // Optional job label filter applied to all queries (avoids matching
+    // same-named metrics scraped from other stacks). Only needed with an
+    // external/shared Prometheus.
+    prometheusJob: process.env.INSTANCE_STATS_PROMETHEUS_JOB || '',
+    userSegmentation: {
+      enabled:
+        process.env.INSTANCE_STATS_USER_SEGMENTATION_ENABLED === 'true',
+    },
+  },
+
   moduleImportSequence: [
     'history-v1',
     'launchpad',
@@ -1318,6 +1343,7 @@ module.exports = {
     'sandboxed-compiles',
     'symbol-palette',
     'track-changes',
+    'instance-stats',
     'template-gallery',
     'login-register',
     'oauth2-server',

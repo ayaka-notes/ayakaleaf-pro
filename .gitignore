@@ -4,3 +4,10 @@
 # user defined files
 .env
 docker-compose.override.yml
+
+# yarn PnP artifacts (local installs)
+.pnp.cjs
+.pnp.loader.mjs
+.yarn/cache/
+.yarn/install-state.gz
+.yarn/unplugged/
