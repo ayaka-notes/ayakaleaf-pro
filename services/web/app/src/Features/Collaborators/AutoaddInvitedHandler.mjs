@@ -108,29 +108,32 @@ const AutoaddInvitedHandler = {
     const useClientCredentials =
       process.env.AUTOADD_ADMIN_CLIENT_ID &&
       process.env.AUTOADD_ADMIN_CLIENT_SECRET
+    const clientId = process.env.AUTOADD_ADMIN_CLIENT_ID || 'admin-cli'
+    const clientSecret = process.env.AUTOADD_ADMIN_CLIENT_SECRET || ''
     const body = new URLSearchParams(
       useClientCredentials
-        ? { grant_type: 'client_credentials' }
+        ? { grant_type: 'client_credentials', client_id: clientId }
         : {
             grant_type: 'password',
             username: process.env.AUTOADD_ADMIN_USERNAME,
             password: process.env.AUTOADD_ADMIN_PASSWORD,
+            client_id: clientId,
           }
     )
-    const clientId = useClientCredentials
-      ? process.env.AUTOADD_ADMIN_CLIENT_ID
-      : process.env.AUTOADD_ADMIN_CLIENT_ID || 'admin-cli'
-    const clientSecret = useClientCredentials
-      ? process.env.AUTOADD_ADMIN_CLIENT_SECRET
-      : process.env.AUTOADD_ADMIN_CLIENT_SECRET || ''
+    const headers = {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    }
+    // Confidential clients authenticate with Basic auth; public clients (e.g.
+    // the built-in admin-cli) are identified by the client_id form parameter
+    // alone, per RFC 6749.
+    if (clientSecret) {
+      headers.Authorization = `Basic ${Buffer.from(
+        `${clientId}:${clientSecret}`
+      ).toString('base64')}`
+    }
     const response = await fetch(tokenUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Authorization: `Basic ${Buffer.from(
-          `${clientId}:${clientSecret}`
-        ).toString('base64')}`,
-      },
+      headers,
       body,
     })
     if (!response.ok) {
@@ -220,8 +223,6 @@ const AutoaddInvitedHandler = {
       return { enabled: false, created: [], skipped: [], failed: [] }
     }
     this._assertConfigurationValid()
-    const keycloak = this._getKeycloakAdmin()
-    let accessToken = await this._getAccessToken(keycloak)
     const uniqueEmails = [
       ...new Set(
         (emails || []).filter(
@@ -229,6 +230,13 @@ const AutoaddInvitedHandler = {
         )
       ),
     ]
+    if (uniqueEmails.length === 0) {
+      // Configuration validated above (so misconfiguration still fails loudly),
+      // but there is nothing to provision: skip the token request entirely.
+      return { enabled: true, created: [], skipped: [], failed: [] }
+    }
+    const keycloak = this._getKeycloakAdmin()
+    let accessToken = await this._getAccessToken(keycloak)
     const created = []
     const skipped = []
     const failed = []
