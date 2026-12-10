@@ -24,8 +24,9 @@ import {
 import { shareProject, shareProjectByLink } from '../../../helpers/sharing'
 import { ADMIN_EMAIL, ensureUserExists } from '../../../helpers/users'
 
-// The MCP server of a project (/project/:id/mcp), next to git-bridge: the
-// same personal access tokens authenticate MCP clients and git.
+// The MCP server of a project (/project/:id/mcp) and of a user (/mcp), next
+// to git-bridge: the same personal access tokens authenticate MCP clients and
+// git.
 
 const owner = `owner-${uuid()}@example.com`
 const viewer = `viewer-${uuid()}@example.com`
@@ -52,16 +53,17 @@ before(function () {
   }
 })
 
-// A JSON-RPC request the way MCP clients send it over Streamable HTTP
+// A JSON-RPC request the way MCP clients send it over Streamable HTTP, to the
+// server of the project or, without one, of the user
 function mcp(
-  projectId: string,
+  projectId: string | null,
   token: string | null,
   method: string,
   params: Record<string, unknown> = {}
 ) {
   return cy.request({
     method: 'POST',
-    url: `/project/${projectId}/mcp`,
+    url: projectId ? `/project/${projectId}/mcp` : '/mcp',
     headers: {
       Accept: 'application/json, text/event-stream',
       ...(token && { Authorization: `Bearer ${token}` }),
@@ -72,7 +74,7 @@ function mcp(
 }
 
 function callTool(
-  projectId: string,
+  projectId: string | null,
   token: string,
   name: string,
   args: Record<string, unknown> = {}
@@ -434,6 +436,132 @@ describe('MCP server of a project', function () {
       .then(toolJson)
       .its('spellCheckLanguage')
       .should('equal', '')
+  })
+})
+
+describe('MCP server of a user', function () {
+  let ownProject: string
+  let sharedProject: string
+  let otherProject: string
+  let token: string
+  const ownName = projectName('Mcp user own')
+  const sharedName = projectName('Mcp user shared')
+
+  before(function () {
+    login(stranger)
+    createProject(projectName('Mcp user other')).then(id => {
+      otherProject = id
+    })
+    login(owner)
+    createProject(sharedName).then(id => {
+      sharedProject = id
+    })
+    cy.then(() => shareProject(sharedProject, viewer, 'readOnly'))
+    login(viewer)
+    createProject(ownName).then(id => {
+      ownProject = id
+    })
+    createGitToken().then(created => {
+      token = created
+    })
+  })
+
+  it('lists list_projects and the project tools with a project_id', function () {
+    mcp(null, token, 'initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'e2e', version: '1.0.0' },
+    })
+      .its('body.result.instructions')
+      .should('contain', 'list_projects')
+    type Tool = { name: string; inputSchema: { required?: string[] } }
+    mcp(ownProject, token, 'tools/list')
+      .its('body.result.tools')
+      .then((projectTools: Tool[]) => {
+        mcp(null, token, 'tools/list')
+          .its('body.result.tools')
+          .should((tools: Tool[]) => {
+            expect(tools.map(tool => tool.name).sort()).to.deep.equal(
+              [...projectTools.map(tool => tool.name), 'list_projects'].sort()
+            )
+            for (const tool of tools) {
+              if (tool.name === 'list_projects') continue
+              expect(tool.inputSchema.required, tool.name).to.include(
+                'project_id'
+              )
+            }
+          })
+      })
+  })
+
+  it('refuses requests without a valid token, and only answers POST', function () {
+    mcp(null, null, 'tools/list').its('status').should('equal', 401)
+    cy.request({
+      url: '/mcp',
+      headers: { Authorization: `Bearer ${token}` },
+      failOnStatusCode: false,
+    })
+      .its('status')
+      .should('equal', 405)
+  })
+
+  it('lists the projects the user can open, with the access level', function () {
+    callTool(null, token, 'list_projects')
+      .then(toolJson)
+      .should((projects: { id: string }[]) => {
+        // the newest first
+        expect(projects[0]).to.include({
+          id: ownProject,
+          name: ownName,
+          accessLevel: 'owner',
+        })
+        expect(projects.find(project => project.id === sharedProject)).to.include(
+          { name: sharedName, accessLevel: 'readOnly' }
+        )
+        expect(projects.map(project => project.id)).not.to.include(otherProject)
+      })
+  })
+
+  it('runs a project tool on the project of the call', function () {
+    callTool(null, token, 'write_file', {
+      project_id: ownProject,
+      path: 'user-server.tex',
+      content: 'Written through /mcp\n',
+    }).then(result => expect(result.isError).not.to.equal(true))
+    // the same file through the server of the project
+    callTool(ownProject, token, 'read_file', { path: 'user-server.tex' }).then(
+      result => {
+        expect(result.content[0].text).to.contain('Written through /mcp')
+      }
+    )
+  })
+
+  it('keeps the checks of the project server', function () {
+    // a viewer reads and cannot write
+    callTool(null, token, 'list_files', { project_id: sharedProject }).then(
+      result => expect(result.isError).not.to.equal(true)
+    )
+    callTool(null, token, 'write_file', {
+      project_id: sharedProject,
+      path: 'refused.tex',
+      content: 'no',
+    }).then(result => expect(result.isError).to.equal(true))
+    // a project of somebody else
+    callTool(null, token, 'list_files', { project_id: otherProject }).then(
+      result => {
+        expect(result.isError).to.equal(true)
+        expect(result.content[0].text).to.contain('You cannot open this project')
+      }
+    )
+  })
+
+  it('refuses a user with git access turned off', function () {
+    login(ADMIN_EMAIL)
+    setUserFeatures(viewer, { gitBridge: false })
+    mcp(null, token, 'tools/list').its('status').should('equal', 403)
+    login(ADMIN_EMAIL)
+    setUserFeatures(viewer, { gitBridge: true })
+    mcp(null, token, 'tools/list').its('status').should('equal', 200)
   })
 })
 

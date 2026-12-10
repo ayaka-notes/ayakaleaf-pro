@@ -21,15 +21,34 @@ import { buildFileTools } from './FileTools.mjs'
 import { buildHistoryTools } from './HistoryTools.mjs'
 import { buildProjectTools } from './ProjectTools.mjs'
 import { buildTrackedChangeTools } from './TrackedChangeTools.mjs'
+import { buildUserTools } from './UserTools.mjs'
 import { rateLimit } from './McpUtils.mjs'
 
-// The router checked that the user can read the project
+function buildTools(context) {
+  return {
+    ...buildProjectTools(context),
+    ...buildCompileTools(context),
+    ...buildFileTools(context),
+    ...buildCommentTools(context),
+    ...buildTrackedChangeTools(context),
+    ...buildHistoryTools(context),
+    ...buildChatTools(context),
+  }
+}
+
+// The router checked that the user can read the project. Without a project
+// (/mcp) the tools take a project_id and check it themselves
 function createServer(userId, projectId, ip) {
   const server = new McpServer(
     { name: 'overleaf', version: '1.0.0' },
     {
       instructions:
-        'This server works on one Overleaf project. Change it the way the ' +
+        (projectId
+          ? 'This server works on one Overleaf project. '
+          : 'This server works on the Overleaf projects of the user. Find ' +
+            'the project with list_projects and pass its id as project_id ' +
+            'to the other tools. ') +
+        'Change it the way the ' +
         'user asks; otherwise prefer:\n' +
         '- edit_file and write_file for text edits, e.g. paragraphs, typos ' +
         'or answers to comments, and move_file for a file or folder, above ' +
@@ -42,25 +61,24 @@ function createServer(userId, projectId, ip) {
         'Push before switching from git to edit_file, and pull before ' +
         'switching back. Compile on Overleaf, then download the PDF. Keep ' +
         `the working directory organized as:\n` +
-        `./${projectId}/  the git clone of the project, sources only\n` +
+        `./${projectId ?? '<project_id>'}/  the git clone of the project, sources only\n` +
         './output.pdf  the downloaded PDF and other output files\n' +
         'Never download output files into the clone, and never commit them.',
     }
   )
 
   const context = { userId, projectId, ip }
-  const tools = {
-    ...buildProjectTools(context),
-    ...buildCompileTools(context),
-    ...buildFileTools(context),
-    ...buildCommentTools(context),
-    ...buildTrackedChangeTools(context),
-    ...buildHistoryTools(context),
-    ...buildChatTools(context),
-  }
+  const tools = projectId
+    ? buildTools(context)
+    : buildUserTools(context, buildTools)
   const key = `${projectId}:${userId}`
   for (const [name, { rateLimiter, handler, ...config }] of Object.entries(tools)) {
-    server.registerTool(name, config, rateLimit(rateLimiter, key, handler))
+    // the tools of the user server limit themselves, by the project they get
+    server.registerTool(
+      name,
+      config,
+      rateLimiter ? rateLimit(rateLimiter, key, handler) : handler
+    )
   }
 
   return server
