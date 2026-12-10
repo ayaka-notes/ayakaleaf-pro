@@ -20,6 +20,8 @@
   "link_to_x": "Połącz swoje konto __provider__",
   "link_to_x_description": "Musisz autoryzować __appName__ do dostępu do Twojego konta __provider__, aby umożliwić nam synchronizację Twoich projektów.",
   "loading_x_repositories": "Wczytywanie repozytoriów __provider__",
+  "mcp_oauth_authorize_access": "__clientName__ będzie mógł odczytywać i zmieniać Twoje projekty przez serwer MCP, z Twoimi uprawnieniami.",
+  "mcp_oauth_authorize_title": "Połączyć __clientName__ z __appName__?",
   "mcp_server": "Serwer MCP",
   "mcp_server_connect_with_git_token": "Połącz klienta AI za pomocą tokenu uwierzytelniającego Git.",
   "mcp_server_description": "Połącz klientów AI z tym projektem.",

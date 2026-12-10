@@ -20,6 +20,8 @@
   "link_to_x": "Привязать аккаунт на __provider__",
   "link_to_x_description": "Вам необходимо авторизовать __appName__ для доступа к Вашему __provider__ аккаунту, чтобы разрешить нам синхронизацию Ваших проектов.",
   "loading_x_repositories": "Загрузка ваших проектов с __provider__",
+  "mcp_oauth_authorize_access": "__clientName__ сможет читать и изменять ваши проекты через сервер MCP с вашими правами.",
+  "mcp_oauth_authorize_title": "Подключить __clientName__ к __appName__?",
   "mcp_server": "MCP-сервер",
   "mcp_server_connect_with_git_token": "Подключите ИИ-клиент с помощью токена аутентификации Git.",
   "mcp_server_description": "Подключите ИИ-клиенты к этому проекту.",
