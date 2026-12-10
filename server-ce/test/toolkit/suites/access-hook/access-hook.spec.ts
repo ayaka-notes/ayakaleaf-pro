@@ -2,6 +2,7 @@ import { v4 as uuid } from 'uuid'
 import { createGitToken } from '../../../helpers/git'
 import { DEFAULT_PASSWORD, login } from '../../../helpers/login'
 import { createProject, projectName } from '../../../helpers/project'
+import { postWithCsrf } from '../../../helpers/request'
 import { ADMIN_EMAIL, ensureUserExists } from '../../../helpers/users'
 
 // The access webhook (ACCESS_HOOK_URL in variables.env): Overleaf asks
@@ -58,7 +59,7 @@ describe('Access webhook', function () {
 
   before(function () {
     mock('reset')
-    for (const email of [member, refused, newcomer]) {
+    for (const email of [member, refused]) {
       ensureUserExists(email)
     }
     login(member)
@@ -93,11 +94,13 @@ describe('Access webhook', function () {
       .its('status')
       .should('not.equal', 200)
 
+    cy.findByRole('link', { name: 'Log in' }).should(
+      'have.attr',
+      'href',
+      '/login'
+    )
     mock('allow', { email: refused })
-    cy.findByRole('link', { name: 'Log in' }).click()
-    cy.get('input[name="email"]').type(refused)
-    cy.get('input[name="password"]').type(DEFAULT_PASSWORD)
-    cy.findByRole('button', { name: 'Login' }).click()
+    submitLogin(refused)
     cy.url().should('contain', '/project')
   })
 
@@ -136,7 +139,15 @@ describe('Access webhook', function () {
     cy.url().should('contain', '/project')
     mcp(projectId, token).its('status').should('equal', 200)
 
-    submitLogin(newcomer)
+    // The webhook was never asked about the newcomer: activating the account is the first login
+    login(ADMIN_EMAIL)
+    cy.visit('/admin/register')
+    postWithCsrf('/admin/register', { email: newcomer }).then(response => {
+      cy.clearAllCookies()
+      cy.visit(response.body.setNewPasswordUrl)
+    })
+    cy.get('input[name="password"]').type(DEFAULT_PASSWORD)
+    cy.findByRole('button', { name: 'Activate' }).click()
     cy.url().should('contain', '/access-denied')
     cy.contains('You do not have access to')
 
