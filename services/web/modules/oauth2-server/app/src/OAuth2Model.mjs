@@ -18,6 +18,9 @@ const toScopeArray = val =>
       ? val.split(/\s+/).filter(Boolean)
       : []
 
+// The library hands scopes over as arrays, the models keep one string
+const toScopeString = val => toScopeArray(val).join(' ')
+
 /**
  * OAuth2 Model implementation for @node-oauth/oauth2-server
  * This implements the required interface for the OAuth2 server
@@ -108,8 +111,14 @@ class OAuth2Model {
       return null
     }
 
+    // Reject tokens of suspended or deleted users
+    if (!token.user_id || token.user_id.suspended) {
+      return null
+    }
+
     return {
-      refreshToken: token.refreshToken,
+      // as the client sent it: revokeToken hashes it
+      refreshToken,
       refreshTokenExpiresAt: token.refreshTokenExpiresAt,
       scope: toScopeArray(token.scope),
       client: token.oauthApplication_id
@@ -156,7 +165,7 @@ class OAuth2Model {
       code: code.authorizationCode,
       expiresAt: code.expiresAt,
       redirectUri: code.redirectUri,
-      scope: code.scope,
+      scope: toScopeArray(code.scope),
       codeChallenge: code.codeChallenge,
       codeChallengeMethod: code.codeChallengeMethod,
       client: code.oauthApplication_id
@@ -191,8 +200,10 @@ class OAuth2Model {
       return null
     }
 
-    // If client secret is provided, verify it
-    if (clientSecret) {
+    // The token endpoint always needs the secret, also where the library
+    // would take a code with its PKCE verifier alone. Only the authorization
+    // request comes without one (null)
+    if (clientSecret !== null) {
       if (!SecretsHelper.verifySecret(clientSecret, client.clientSecret)) {
         return null
       }
@@ -230,8 +241,10 @@ class OAuth2Model {
   async saveToken(token, client, user) {
     const tokenData = {
       accessToken: SecretsHelper.hashSecret(token.accessToken),
+      // not a Git token: /oauth/token/info refuses it, the settings do not list it
+      type: 'oauth_access_token',
       accessTokenExpiresAt: token.accessTokenExpiresAt,
-      scope: token.scope,
+      scope: toScopeString(token.scope),
       oauthApplication_id: null,
       user_id: user ? user._id : null,
       createdAt: new Date(),
@@ -253,10 +266,11 @@ class OAuth2Model {
 
     const savedToken = await OauthAccessToken.create(tokenData)
 
+    // the tokens themselves go to the client, the database has their hashes
     return {
-      accessToken: savedToken.accessToken,
+      accessToken: token.accessToken,
       accessTokenExpiresAt: savedToken.accessTokenExpiresAt,
-      refreshToken: savedToken.refreshToken,
+      refreshToken: token.refreshToken,
       refreshTokenExpiresAt: savedToken.refreshTokenExpiresAt,
       scope: toScopeArray(savedToken.scope),
       client,
@@ -280,7 +294,7 @@ class OAuth2Model {
       authorizationCode: code.authorizationCode,
       expiresAt: code.expiresAt,
       redirectUri: code.redirectUri,
-      scope: code.scope,
+      scope: toScopeString(code.scope),
       oauthApplication_id: clientDoc ? clientDoc._id : null,
       user_id: user ? user._id : null,
       codeChallenge: code.codeChallenge,
@@ -354,10 +368,11 @@ class OAuth2Model {
       return scope
     }
 
-    const requestedScopes = scope ? scope.split(' ') : []
+    // No scope asked for: the scopes of the client
+    const requestedScopes = scope?.length ? toScopeArray(scope) : client.scopes
     const validScopes = requestedScopes.filter(s => client.scopes.includes(s))
 
-    return validScopes.length > 0 ? validScopes.join(' ') : false
+    return validScopes.length > 0 ? validScopes : false
   }
 }
 
