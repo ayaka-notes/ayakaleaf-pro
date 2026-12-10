@@ -1,0 +1,15 @@
+extends ../../../../app/views/layout-website-redesign
+
+block vars
+	- var suppressNavbar = true
+	- var suppressFooter = true
+	- metadata.robotsNoindexNofollow = true
+	- isWebsiteRedesign = true
+
+block content
+	main#main-content.content
+		.container-custom-sm.mx-auto
+			h3 #{translate('access_denied')}
+			p #{message || translate('access_hook_no_access')}
+			p
+				a(href='/login') #{translate('log_in')}

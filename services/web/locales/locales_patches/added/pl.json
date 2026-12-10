@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Zaraz trwale usuniesz następujące konta:",
   "about_to_restore_accounts": "Zaraz przywrócisz następujące konta użytkowników:",
   "about_to_restore_projects": "Zaraz przywrócisz następujące projekty:",
+  "access_hook_no_access": "Nie masz obecnie dostępu do __appName__. Spróbuj ponownie później lub skontaktuj się z administratorem.",
   "ask_proj_owner_to_unlink_from_current_x": "Poproś właściciela projektu (<0>__projectOwnerEmail__</0>) o odłączenie projektu od bieżącego repozytorium __provider__ i utworzenie połączenia z innym repozytorium.",
   "checking_project_x_status": "Sprawdzanie statusu projektu w __provider__",
   "create_project_in_x": "Utwórz repozytorium __provider__",

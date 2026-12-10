@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Je staat op het punt de volgende accounts definitief te verwijderen:",
   "about_to_restore_accounts": "Je staat op het punt de volgende gebruikersaccounts te herstellen:",
   "about_to_restore_projects": "Je staat op het punt de volgende projecten te herstellen:",
+  "access_hook_no_access": "Je hebt op dit moment geen toegang tot __appName__. Probeer het later opnieuw of neem contact op met je beheerder.",
   "ask_proj_owner_to_unlink_from_current_x": "Vraag de eigenaar van het project (<0>__projectOwnerEmail__</0>) om de koppeling van het project met de huidige __provider__-repository te verbreken en een verbinding te maken met een andere repository.",
   "checking_project_x_status": "Bezig met controleren van de projectstatus in __provider__",
   "create_project_in_x": "Een __provider__ repository maken",
