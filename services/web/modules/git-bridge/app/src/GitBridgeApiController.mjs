@@ -7,18 +7,15 @@ import { expressify } from '@overleaf/promise-utils'
 import { fetchJson } from '@overleaf/fetch-utils'
 import { promises as fsPromises } from 'fs'
 import { Snapshot } from 'overleaf-editor-core'
-import { pipeline } from 'stream/promises'
-import { fetchStream } from '@overleaf/fetch-utils'
 import jwt from 'jsonwebtoken'
-import fs from 'fs'
-import Path from 'path'
-import crypto from 'crypto'
 
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import HistoryManager from '../../../../app/src/Features/History/HistoryManager.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
-import FileTypeManager from '../../../../app/src/Features/Uploads/FileTypeManager.mjs'
+import FileWriter from '../../../../app/src/infrastructure/FileWriter.mjs'
+import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
+import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
 import EditorController from '../../../../app/src/Features/Editor/EditorController.mjs'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 
@@ -417,13 +414,22 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
       return
     }
 
-    // Process file updates/creations
-    for (const file of files) {
-      if (file.url) {
-        // File has been modified - download and update it
-        await processFileUpdate(projectId, file.name, file.url, userId)
+    // Process file updates/creations. Download every changed file first, so
+    // that a failed or too large file leaves the project untouched.
+    // If no URL, file exists but hasn't changed - no action needed
+    const changedFiles = files.filter(file => file.url)
+    const fsPaths = []
+    try {
+      for (const file of changedFiles) {
+        fsPaths.push(await FileWriter.promises.writeUrlToDisk(projectId, file.url))
       }
-      // If no URL, file exists but hasn't changed - no action needed
+      for (const [index, file] of changedFiles.entries()) {
+        await UpdateMerger.promises._mergeUpdate(
+          userId, projectId, '/' + file.name, fsPaths[index], 'git-bridge'
+        )
+      }
+    } finally {
+      await Promise.all(fsPaths.map(fsPath => fsPromises.unlink(fsPath).catch(() => {})))
     }
 
     // await sendPostback(postbackUrl, {
@@ -476,136 +482,15 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
     // Send error postback
     if (postbackUrl) {
       try {
-        await sendPostback(postbackUrl, {
-          code: 'error',
-          message: 'Unexpected Error',
-        })
+        await sendPostback(postbackUrl, err instanceof Errors.FileTooLargeError
+          ? { code: 'invalidProject', errors: ['File too large'] }
+          : { code: 'error', message: 'Unexpected Error' }
+        )
       } catch (postbackErr) {
         logger.error({ err: postbackErr, projectId }, 'Failed to send error postback')
       }
     }
   }
-}
-
-/**
- * Process a single file update
- */
-async function processFileUpdate(projectId, filePath, fileUrl, userId) {
-  let fsPath = null
-
-  try {
-    // Download file to temporary location
-    fsPath = await downloadFile(projectId, fileUrl)
-    // Determine element path in project
-    const elementPath = "/" + filePath
-
-    // Determine if this should be a doc or binary file
-    const fileType = await determineFileType(projectId, elementPath, fsPath)
-
-    if (fileType === 'doc') {
-      // Process as text document
-      const docLines = await readFileIntoTextArray(fsPath)
-
-      logger.debug({ projectId, filePath, docLines }, 'Read doc lines from temporary file')
-
-      await EditorController.promises.upsertDocWithPath(
-        projectId,
-        elementPath,
-        docLines,
-        'git-bridge',
-        userId
-      )
-      logger.debug({ projectId, filePath }, 'Updated doc from git-bridge')
-    } else {
-      // Process as binary file
-      await EditorController.promises.upsertFileWithPath(
-        projectId,
-        elementPath,
-        fsPath,
-        null, // linkedFileData
-        'git-bridge',
-        userId
-      )
-      logger.debug({ projectId, filePath }, 'Updated file from git-bridge')
-    }
-  } finally {
-    // Clean up temporary file
-    if (fsPath) {
-      try {
-        await fsPromises.unlink(fsPath)
-      } catch (err) {
-        logger.warn({ err, fsPath }, 'Failed to delete temporary file')
-      }
-    }
-  }
-}
-
-/**
- * Download a file from git-bridge URL to temporary location
- */
-async function downloadFile(projectId, url) {
-  const fsPath = Path.join(
-    settings.path.dumpFolder,
-    `${projectId}_${crypto.randomUUID()}`
-  )
-
-  const writeStream = fs.createWriteStream(fsPath)
-
-  try {
-    const readStream = await fetchStream(url)
-    await pipeline(readStream, writeStream)
-    return fsPath
-  } catch (err) {
-    // Clean up on error
-    try {
-      await fsPromises.unlink(fsPath)
-    } catch (unlinkErr) {
-      logger.warn({ err: unlinkErr, fsPath }, 'Failed to delete file after download error')
-    }
-    throw err
-  }
-}
-
-/**
- * Determine if a file should be treated as a doc or binary file
- */
-async function determineFileType(projectId, path, fsPath) {
-  // Check if there is an existing file with the same path
-  const { docs, files } =
-    await ProjectEntityHandler.promises.getAllEntities(projectId)
-
-  const existingDoc = docs.find(d => d.path === path)
-  const existingFile = files.find(f => f.path === path)
-  const existingFileType = existingDoc ? 'doc' : existingFile ? 'file' : null
-
-  // Determine whether the update should create a doc or binary file
-  const { binary, encoding } = await FileTypeManager.promises.getType(
-    path,
-    fsPath,
-    existingFileType
-  )
-
-  // If we receive a non-utf8 encoding, treat as binary
-  const isBinary = binary || encoding !== 'utf-8'
-
-  // If a binary file already exists, always keep it as a binary file
-  if (existingFileType === 'file') {
-    return 'file'
-  } else {
-    return isBinary ? 'file' : 'doc'
-  }
-}
-
-/**
- * Read a file into an array of lines
- */
-async function readFileIntoTextArray(fsPath) {
-  let content = await fsPromises.readFile(fsPath, 'utf8')
-  if (content === null || content === undefined) {
-    content = ''
-  }
-  const lines = content.split(/\r\n|\n|\r/)
-  return lines
 }
 
 /**
@@ -632,6 +517,12 @@ function validateFilePath(path) {
   // Check for .git directory
   if (path.startsWith('.git/') || path === '.git') {
     return { valid: false, state: 'disallowed' }
+  }
+
+  // Same check as the project writes, so that no write fails halfway
+  if (!SafePath.isCleanPath(path)) {
+    const cleanPath = path.split('/').map(name => SafePath.clean(name)).join('/')
+    return { valid: false, state: 'unclean_name', cleanPath }
   }
 
   return { valid: true }

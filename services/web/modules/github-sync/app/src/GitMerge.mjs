@@ -1,6 +1,7 @@
 import { normalize } from 'path/posix'
 import pLimit from 'p-limit'
 import { createHash } from 'crypto'
+import { unlink } from 'fs/promises'
 import logger from '@overleaf/logger'
 import SyncStateManager from './SyncStateManager.mjs'
 import api from './GitHubApiClient.mjs'
@@ -9,6 +10,8 @@ import { GitConflictError, GitNotLinkedError, NotFoundError } from './GitSyncErr
 import TokenManager from './TokenManager.mjs'
 import LockManager from '../../../../app/src/infrastructure/LockManager.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
+import FileWriter from '../../../../app/src/infrastructure/FileWriter.mjs'
+import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
 import EditorController from '../../../../app/src/Features/Editor/EditorController.mjs'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
@@ -543,13 +546,31 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
   if (invalidFiles.length > 0) {
     logger.warn({ projectId, invalidFiles }, 'Invalid file paths detected at Git server')
   }
+  // Download every changed file first, so that a failed or too large file
+  // leaves the project untouched. Wait for all downloads before cleaning up.
   const limit = pLimit(api.maxConcurrency)
-  await Promise.all(
+  let failed = false
+  const downloads = await Promise.allSettled(
     updates.map(path => limit(async () => {
-      const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
-      return UpdateMerger.promises.mergeUpdate(userId, projectId, '/' + path, stream, 'github')
+      if (failed) return // a download failed: skip the ones still queued
+      try {
+        const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
+        return await FileWriter.promises.writeStreamToDisk(projectId, stream)
+      } catch (err) {
+        failed = true
+        throw err
+      }
     }))
   )
+  try {
+    const failed = downloads.find(download => download.status === 'rejected')
+    if (failed) throw failed.reason
+    for (const [index, path] of updates.entries()) {
+      await UpdateMerger.promises._mergeUpdate(userId, projectId, '/' + path, downloads[index].value, 'github')
+    }
+  } finally {
+    await Promise.all(downloads.filter(download => download.value).map(download => unlink(download.value).catch(() => {})))
+  }
   const localLimit = pLimit(5)
   await Promise.all(
     deletions.map(path => localLimit(async () => {
@@ -812,7 +833,8 @@ function validateFileName(name) {
   if (
     normalized !== name ||
     normalized.startsWith('/') ||
-    normalized.startsWith('../')
+    normalized.startsWith('../') ||
+    !SafePath.isCleanPath(name)
   ) return { name }
 
   return null

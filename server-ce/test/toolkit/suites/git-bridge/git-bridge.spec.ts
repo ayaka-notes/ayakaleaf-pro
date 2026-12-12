@@ -213,6 +213,41 @@ describe('git access to a project', function () {
     pullUntilChanged()
   })
 
+  it('rejects the whole push when one file is too large or has a name that is not allowed', function () {
+    login(owner)
+    const dir = workingCopy('upload-limit')
+    createGitToken().then(token => {
+      gitClone(projectId, token, dir).its('exitCode').should('equal', 0)
+    })
+    // The zeroes compress below nginx's 1 MiB request limit, so Web checks
+    // the uncompressed file after Git Bridge has accepted the pack.
+    git(`cd ${dir} && echo ok > small.tex && head -c 1048577 /dev/zero > large.bin`)
+    gitCommitAllAndPush(dir, 'One oversized file').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('File too large')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).not.to.include('/small.tex')
+      expect(entities.map(e => e.path)).not.to.include('/large.bin')
+    })
+
+    git(`cd ${dir} && head -c 1048576 /dev/zero > large.bin`)
+    gitCommitAllAndPush(dir, 'Exactly at the limit').its('exitCode').should('equal', 0)
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include.members(['/small.tex', '/large.bin'])
+    })
+
+    // Same clone: every user may only hold 10 Git tokens
+    git(`cd ${dir} && echo ok > fine.tex && echo bad > 'bad*name.tex'`)
+    gitCommitAllAndPush(dir, 'One file name not allowed').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('bad*name.tex (rename to: bad_name.tex)')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).not.to.include('/fine.tex')
+    })
+  })
+
   it('keeps binary files and folders when pushing and cloning', function () {
     login(owner)
     const dir = workingCopy('binary')
