@@ -31,12 +31,10 @@ import StarterPrompts from './starter-prompts'
 import ConsentCard from './consent-card'
 import { AiOffNotice, ChatFailedNotice, ChatNotice, QuotaNotice } from './notices'
 import { faint, muted, plain, ruleAbove } from './themed'
+import type { ChatSession, Summary } from './session'
 
 // The browser offers the server tools; the server adds the configured ones
 const SERVER_TOOLS = ['web_search', 'web_fetch', 'search_docs']
-
-/** Set by the server when it summarizes turns up to and including a message. */
-type Summary = { summary: string; upToMessageId: string }
 
 type Selection = { fromLine: number; toLine: number; content: string }
 
@@ -58,15 +56,15 @@ function contextBlock(path: string, selection: Selection[]) {
 }
 
 /** Keeps the newest message in view unless the user has scrolled up. */
-function useFollowBottom(trigger: unknown) {
+function useFollowBottom(trigger: unknown, visible: boolean) {
   const box = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   useEffect(() => {
     const element = box.current
-    if (element && following.current) {
+    if (visible && element && following.current) {
       element.scrollTop = element.scrollHeight
     }
-  }, [trigger])
+  }, [trigger, visible])
   const onScroll = useCallback(() => {
     const element = box.current
     if (element) {
@@ -76,7 +74,11 @@ function useFollowBottom(trigger: unknown) {
   return { box, onScroll }
 }
 
-export default function ChatView({ chatId, view }: { chatId: string; view: EditorView }) {
+export default function ChatView({ session, view, visible }: {
+  session: ChatSession
+  view: EditorView
+  visible: boolean
+}) {
   const {
     hasSuggestionsLeft,
     premiumSuggestionResetDate,
@@ -97,8 +99,8 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
 
   const [problem, setProblem] = useState<string | boolean>(false)
   const [quotaHit, setQuotaHit] = useState(false)
-  const [summary, setSummary] = useState<Summary | null>(null)
-  const summaryRef = useRef<Summary | null>(null)
+  const [summary, setSummary] = useState(session.initial.summary)
+  const summaryRef = useRef(session.initial.summary)
   // The open file the model was last told about
   const toldPath = useRef<string | null>(null)
   // Browser tools still running, and whether the user stopped the reply
@@ -170,7 +172,8 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
   )
 
   const { messages, setMessages, sendMessage, addToolOutput, stop, status } = useChat({
-    id: chatId,
+    id: session.id,
+    messages: session.initial.messages,
     transport,
     // A tool that ends after Stop must not start the next step
     sendAutomaticallyWhen: options =>
@@ -241,7 +244,14 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
     },
   })
 
-  // A new chat must not keep running when the panel goes away
+  const working = status === 'submitted' || status === 'streaming' || toolsRunning > 0
+  const firstMessages = useRef(messages)
+  useEffect(() => {
+    if (messages !== firstMessages.current || working || session.running) {
+      session.record(messages, summary, working)
+    }
+  }, [session, messages, summary, working])
+
   const stopRef = useRef(stop)
   stopRef.current = stop
   useEffect(
@@ -276,17 +286,19 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
       if (!canChat) return
       setProblem(false)
       stopped.current = false
-      // An edit still waiting for Apply or Reject would reach the model as a
-      // call without a result, which the gateway refuses
       setMessages(current =>
         current.map(message => ({
           ...message,
           parts: message.parts.map(part =>
-            isToolUIPart(part) && part.type === 'tool-propose_edit' && part.state === 'input-available'
+            isToolUIPart(part) &&
+            (part.state === 'input-available' || part.state === 'input-streaming')
               ? {
                   ...part,
+                  input: part.input ?? {},
                   state: 'output-error' as const,
-                  errorText: 'The user wrote again without applying or rejecting this edit; it was not applied.',
+                  errorText: part.type === 'tool-propose_edit'
+                    ? 'The user wrote again without applying or rejecting this edit; it was not applied.'
+                    : 'This tool call was interrupted before it returned a result.',
                 }
               : part
           ),
@@ -304,7 +316,7 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
     [canChat, path, selection, sendMessage, setMessages]
   )
 
-  const { box, onScroll } = useFollowBottom(messages)
+  const { box, onScroll } = useFollowBottom(messages, visible)
   const selectionNote = selection.length
     ? `${path.split('/').pop()}: ${selection.map(r => (r.fromLine === r.toLine ? r.fromLine : `${r.fromLine}-${r.toLine}`)).join(', ')}`
     : undefined
@@ -361,7 +373,7 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
           typeof problem === 'string' ? <ChatNotice type="error" text={problem} /> : <ChatFailedNotice />
         )}
         <Composer
-          working={status === 'submitted' || status === 'streaming' || toolsRunning > 0}
+          working={working}
           selectionNote={selectionNote}
           onSend={send}
           onStop={stopReply}
