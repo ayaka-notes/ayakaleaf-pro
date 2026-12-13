@@ -63,12 +63,14 @@
 .project-list-welcome-wrapper {
   width: 100%;
   padding-bottom: var(--spacing-08);
+  color: var(--content-primary-themed);
 
   .welcome-new-wrapper {
     .welcome-title {
       @include heading-xl;
 
       margin-top: var(--spacing-08);
+      color: var(--content-primary-themed);
     }
 
     .welcome-message-cards-wrapper {
@@ -85,7 +87,8 @@
     }
 
     .welcome-message-card {
-      border: 1px solid $bg-light-tertiary;
+      background-color: var(--bg-primary-themed);
+      border: 1px solid var(--border-divider-themed);
       border-radius: $border-radius-large;
       display: flex;
       flex-direction: column;
@@ -103,7 +106,7 @@
       }
 
       &:hover {
-        background-color: var(--bg-light-primary);
+        background-color: var(--bg-primary-themed);
       }
 
       .welcome-message-card-img {
@@ -147,7 +150,7 @@
       &,
       &:hover {
         text-decoration: none;
-        color: var(--bs-body-color);
+        color: var(--content-primary-themed);
       }
     }
   }

@@ -55,6 +55,13 @@
 
   --bs-body-color: var(--neutral-70);
 
+  // data-theme lives on the same <body> element as .website-redesign, so
+  // this must be a compound selector rather than a descendant one.
+  &[data-theme='default'] {
+    --bs-body-color: var(--content-secondary-themed);
+    --bs-heading-color: var(--content-primary-themed);
+  }
+
   overflow-x: hidden;
 
   a {
@@ -316,7 +323,7 @@
   }
 
   .content-alt {
-    background-color: var(--bg-light-primary);
+    background-color: var(--bg-primary-themed);
   }
 
   .page-header {
