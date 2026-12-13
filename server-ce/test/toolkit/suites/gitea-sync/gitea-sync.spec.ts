@@ -826,7 +826,12 @@ describe('syncing a linked project', function () {
 
   it('skips a file whose name or path is not allowed and pulls the rest', function () {
     const longPath = `${'d'.repeat(200)}/`.repeat(6) + 'long.tex'
-    commitOnGitea(fullName, { 'fine.tex': 'Fine', 'bad*name.tex': 'Bad', [longPath]: 'Long' }, 'One file name not allowed')
+    commitOnGitea(fullName, { 'fine.tex': 'Fine', 'bad*name.tex': 'Bad' }, 'One file name not allowed')
+    // Gitea's API refuses a path this long, a push does not
+    cloneRepo(fullName).then(dir => {
+      writeFiles(dir, { [longPath]: 'Long' })
+      gitIn(dir, "git add -A && git commit -qm 'One path too long' && git push -q origin main")
+    })
     postWithCsrf(`/project/${projectId}/gitea-sync/merge`).its('status').should('equal', 200)
     entityPaths().should('include', '/fine.tex').and('not.include', '/bad*name.tex')
       .and('not.include', '/' + longPath)
