@@ -549,7 +549,10 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
   if (invalidFiles.length > 0) {
     logger.warn({ projectId, invalidFiles }, 'Invalid file paths detected at Git server')
   }
-  await checkEntityLimit(projectId, updates.map(path => '/' + path))
+  const projectPaths = await getProjectPaths(projectId)
+  const taken = updates.find(path => isTakenByOtherType(projectPaths, '/' + path))
+  if (taken) throw new Errors.DuplicateNameError('file already exists', { path: taken })
+  checkEntityLimit(projectPaths, updates.map(path => '/' + path))
   // Download every changed file first, so that a failed or too large file
   // leaves the project untouched. Wait for all downloads before cleaning up.
   const limit = pLimit(api.maxConcurrency)
@@ -825,19 +828,36 @@ function gitBlobShaFromString(str) {
   return createHash('sha1').update(store).digest('hex')
 }
 
-// Core checks maxEntitiesPerProject before adding each doc, file or folder:
-// count the ones the pull adds first, so that no write fails halfway
-async function checkEntityLimit(projectId, paths) {
+// The paths of the project's docs and files, and of its folders
+async function getProjectPaths(projectId) {
   const project = await ProjectGetter.promises.getProject(projectId, { rootFolder: 1 })
   const { docs, files, folders } = ProjectEntityHandler.getAllEntitiesFromProject(project)
-  const existing = new Set([...docs, ...files, ...folders].map(entity => entity.path))
+  return {
+    filePaths: new Set([...docs, ...files].map(entity => entity.path)),
+    folderPaths: new Set(folders.map(entity => entity.path)),
+  }
+}
+
+// Core refuses a doc or file where a folder of that name is, and a folder where
+// a doc or file is, e.g. a folder renamed and a file named like it in one
+// commit: the deletions run after the writes, so the old one is still there
+function isTakenByOtherType({ filePaths, folderPaths }, path) {
+  for (let p = dirname(path); p !== '/'; p = dirname(p)) {
+    if (filePaths.has(p)) return true
+  }
+  return folderPaths.has(path)
+}
+
+// Core checks maxEntitiesPerProject before adding each doc, file or folder:
+// count the ones the pull adds first, so that no write fails halfway
+function checkEntityLimit({ filePaths, folderPaths }, paths) {
   const added = new Set()
   for (const path of paths) {
-    for (let p = path; !existing.has(p); p = dirname(p)) added.add(p)
+    for (let p = path; !filePaths.has(p) && !folderPaths.has(p); p = dirname(p)) added.add(p)
   }
-  // existing holds the root folder, which is not counted; the last entity is
-  // added while the project holds existing + added - 1 entities
-  const count = existing.size - 1 + added.size - 1
+  // folderPaths holds the root folder, which is not counted; the last entity
+  // is added while the project holds all the others
+  const count = filePaths.size + folderPaths.size - 1 + added.size - 1
   if (added.size > 0 && count > Settings.maxEntitiesPerProject) {
     throw new Errors.TooManyFilesError('project has too many files')
   }

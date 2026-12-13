@@ -391,6 +391,7 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
 
     // Validate files first
     const invalidFiles = []
+    const projectPaths = await getProjectPaths(projectId)
     for (const file of files) {
       const validation = validateFilePath(file.name)
       if (!validation.valid) {
@@ -399,6 +400,8 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
           state: validation.state,
           cleanFile: validation.cleanPath,
         })
+      } else if (file.url && isTakenByOtherType(projectPaths, '/' + file.name)) {
+        invalidFiles.push({ file: file.name, state: 'error' })
       }
     }
     
@@ -419,7 +422,7 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
     // that a failed or too large file leaves the project untouched.
     // If no URL, file exists but hasn't changed - no action needed
     const changedFiles = files.filter(file => file.url)
-    await checkEntityLimit(projectId, changedFiles.map(file => '/' + file.name))
+    checkEntityLimit(projectPaths, changedFiles.map(file => '/' + file.name))
     const fsPaths = []
     try {
       for (const file of changedFiles) {
@@ -501,20 +504,41 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
 }
 
 /**
+ * The paths of the project's docs and files, and of its folders
+ */
+async function getProjectPaths(projectId) {
+  const project = await ProjectGetter.promises.getProject(projectId, { rootFolder: 1 })
+  const { docs, files, folders } = ProjectEntityHandler.getAllEntitiesFromProject(project)
+  return {
+    filePaths: new Set([...docs, ...files].map(entity => entity.path)),
+    folderPaths: new Set(folders.map(entity => entity.path)),
+  }
+}
+
+/**
+ * Core refuses a doc or file where a folder of that name is, and a folder where
+ * a doc or file is, e.g. a folder renamed and a file named like it in one
+ * commit: the deletions run after the writes, so the old one is still there
+ */
+function isTakenByOtherType({ filePaths, folderPaths }, path) {
+  for (let p = dirname(path); p !== '/'; p = dirname(p)) {
+    if (filePaths.has(p)) return true
+  }
+  return folderPaths.has(path)
+}
+
+/**
  * Core checks maxEntitiesPerProject before adding each doc, file or folder:
  * count the ones the push adds first, so that no write fails halfway
  */
-async function checkEntityLimit(projectId, paths) {
-  const project = await ProjectGetter.promises.getProject(projectId, { rootFolder: 1 })
-  const { docs, files, folders } = ProjectEntityHandler.getAllEntitiesFromProject(project)
-  const existing = new Set([...docs, ...files, ...folders].map(entity => entity.path))
+function checkEntityLimit({ filePaths, folderPaths }, paths) {
   const added = new Set()
   for (const path of paths) {
-    for (let p = path; !existing.has(p); p = dirname(p)) added.add(p)
+    for (let p = path; !filePaths.has(p) && !folderPaths.has(p); p = dirname(p)) added.add(p)
   }
-  // existing holds the root folder, which is not counted; the last entity is
-  // added while the project holds existing + added - 1 entities
-  const count = existing.size - 1 + added.size - 1
+  // folderPaths holds the root folder, which is not counted; the last entity
+  // is added while the project holds all the others
+  const count = filePaths.size + folderPaths.size - 1 + added.size - 1
   if (added.size > 0 && count > settings.maxEntitiesPerProject) {
     throw new Errors.TooManyFilesError('project has too many files')
   }

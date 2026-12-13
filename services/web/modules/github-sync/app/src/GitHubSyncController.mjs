@@ -3,7 +3,7 @@ import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import OError from '@overleaf/o-error'
 import HttpErrorHandler from '../../../../app/src/Features/Errors/HttpErrorHandler.mjs'
-import { FileTooLargeError, TooManyFilesError } from '../../../../app/src/Features/Errors/Errors.js'
+import { DuplicateNameError, FileTooLargeError, TooManyFilesError } from '../../../../app/src/Features/Errors/Errors.js'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import ProjectAuditLogHandler from '../../../../app/src/Features/Project/ProjectAuditLogHandler.mjs'
@@ -222,6 +222,9 @@ async function gitMerge(req, res) {
   } catch (err) {
     if (err instanceof FileTooLargeError) {
       return res.status(422).json({ message: req.i18n.translate('file_too_large') })
+    }
+    if (err instanceof DuplicateNameError) {
+      return res.status(422).json({ message: req.i18n.translate('file_already_exists') })
     }
     if (err instanceof TooManyFilesError) {
       return res.status(422).json({

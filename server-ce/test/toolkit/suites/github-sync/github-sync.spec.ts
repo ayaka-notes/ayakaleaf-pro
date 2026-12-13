@@ -566,6 +566,29 @@ describe('syncing a linked project', function () {
     postWithCsrf(merge).its('status').should('equal', 200)
   })
 
+  it('rejects the whole pull when a file and a folder swap', function () {
+    const merge = `/project/${projectId}/github-sync/merge`
+    commitOnGitHub({ 'swap/a.tex': 'A', plain: 'Plain' }, 'A folder and a file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+
+    // A folder that becomes a file, or a file that becomes a folder, is
+    // still in the project when the new one is written
+    commitOnGitHub({ 'swap/a.tex': null, swap: 'Swap', 'other.tex': 'Other' }, 'The folder becomes a file')
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('A file or folder with this name already exists')
+    })
+    entityPaths().should('include', '/swap/a.tex').and('not.include', '/other.tex')
+
+    commitOnGitHub({ swap: null, plain: null, 'plain/b.tex': 'B' }, 'The file becomes a folder')
+    postWithCsrf(merge).its('status').should('equal', 422)
+    entityPaths().should('include', '/plain').and('not.include', '/other.tex')
+
+    commitOnGitHub({ 'plain/b.tex': null }, 'Nothing swapped')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/other.tex').and('not.include', '/swap/a.tex').and('not.include', '/plain')
+  })
+
   it('pulls commits made on GitHub into the project', function () {
     commitOnGitHub(
       {

@@ -213,7 +213,7 @@ describe('git access to a project', function () {
     pullUntilChanged()
   })
 
-  it('rejects the whole push when a file is too large, a path is not allowed or there are too many files', function () {
+  it('rejects the whole push when a file is too large, a path is not allowed or taken, or there are too many files', function () {
     login(owner)
     const dir = workingCopy('upload-limit')
     createGitToken().then(token => {
@@ -271,6 +271,38 @@ describe('git access to a project', function () {
     gitCommitAllAndPush(dir, 'Fewer files').its('exitCode').should('equal', 0)
     projectEntities(projectId).should(entities => {
       expect(entities.map(e => e.path)).to.include('/fine.tex')
+    })
+
+    // A folder that becomes a file, or a file that becomes a folder, is
+    // still in the project when the new one is written
+    git(`cd ${dir} && mkdir swap && echo a > swap/a.tex && echo plain > plain`)
+    gitCommitAllAndPush(dir, 'A folder and a file').its('exitCode').should('equal', 0)
+    git(`cd ${dir} && rm -r swap && echo swap > swap && echo other > other.tex`)
+    gitCommitAllAndPush(dir, 'The folder becomes a file').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('swap (error)')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include('/swap/a.tex')
+      expect(entities.map(e => e.path)).not.to.include('/other.tex')
+    })
+
+    git(`cd ${dir} && rm swap plain && mkdir plain && echo b > plain/b.tex`)
+    gitCommitAllAndPush(dir, 'The file becomes a folder').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('plain/b.tex (error)')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include.members(['/swap/a.tex', '/plain'])
+      expect(entities.map(e => e.path)).not.to.include('/other.tex')
+    })
+
+    git(`cd ${dir} && rm -r plain`)
+    gitCommitAllAndPush(dir, 'Nothing swapped').its('exitCode').should('equal', 0)
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include('/other.tex')
+      expect(entities.map(e => e.path)).not.to.include('/swap/a.tex')
+      expect(entities.map(e => e.path)).not.to.include('/plain')
     })
   })
 
