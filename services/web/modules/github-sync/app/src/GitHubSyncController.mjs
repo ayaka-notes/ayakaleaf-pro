@@ -219,6 +219,9 @@ async function gitMerge(req, res) {
 
     res.json(mergeResult)
   } catch (err) {
+    if (err instanceof FileTooLargeError) {
+      return res.status(422).json({ message: req.i18n.translate('file_too_large') })
+    }
     const info = OError.getFullInfo(err)
     const errStatus  = info?.status || 500
     logger.error(OError.getFullStack(err))

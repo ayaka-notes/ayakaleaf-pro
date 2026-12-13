@@ -649,6 +649,31 @@ describe('syncing a linked project', function () {
       .then((entities: { path: string }[]) => entities.map(e => e.path))
   }
 
+  it('rejects the whole pull when one file exceeds the upload limit', function () {
+    commitOnGitLab({
+      'added.tex': 'New file',
+      'notes.txt': null,
+      'oversized.bin': { randomBytes: 50 * 1024 * 1024 + 1 },
+    }, 'Include an oversized file')
+    const merge = `/project/${projectId}/gitlab-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('File too large')
+    })
+    entityPaths().should('include', '/notes.txt').and('not.include', '/added.tex')
+      .and('not.include', '/oversized.bin')
+
+    commitOnGitLab({ 'oversized.bin': null }, 'Remove oversized file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/added.tex').and('not.include', '/notes.txt')
+  })
+
+  it('skips a file whose name is not allowed and pulls the rest', function () {
+    commitOnGitLab({ 'fine.tex': 'Fine', 'bad*name.tex': 'Bad' }, 'One file name not allowed')
+    postWithCsrf(`/project/${projectId}/gitlab-sync/merge`).its('status').should('equal', 200)
+    entityPaths().should('include', '/fine.tex').and('not.include', '/bad*name.tex')
+  })
+
   it('pulls commits made on GitLab into the project', function () {
     commitOnGitLab(
       {
