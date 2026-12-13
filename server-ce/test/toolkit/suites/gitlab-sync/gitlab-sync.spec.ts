@@ -668,10 +668,28 @@ describe('syncing a linked project', function () {
     entityPaths().should('include', '/added.tex').and('not.include', '/notes.txt')
   })
 
-  it('skips a file whose name is not allowed and pulls the rest', function () {
-    commitOnGitLab({ 'fine.tex': 'Fine', 'bad*name.tex': 'Bad' }, 'One file name not allowed')
+  it('skips a file whose name or path is not allowed and pulls the rest', function () {
+    const longPath = `${'d'.repeat(200)}/`.repeat(6) + 'long.tex'
+    commitOnGitLab({ 'fine.tex': 'Fine', 'bad*name.tex': 'Bad', [longPath]: 'Long' }, 'One file name not allowed')
     postWithCsrf(`/project/${projectId}/gitlab-sync/merge`).its('status').should('equal', 200)
     entityPaths().should('include', '/fine.tex').and('not.include', '/bad*name.tex')
+      .and('not.include', '/' + longPath)
+  })
+
+  it('rejects the whole pull when the project would have too many files', function () {
+    const paths = Array.from({ length: 50 }, (_, i) => `many/${i}.tex`)
+    commitOnGitLab(Object.fromEntries(paths.map(path => [path, 'Many'])), 'Too many files')
+    const merge = `/project/${projectId}/gitlab-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('This project has reached the 50 file limit')
+    })
+    entityPaths().should(projectPaths => {
+      expect(projectPaths.filter(path => path.startsWith('/many/'))).to.be.empty
+    })
+
+    commitOnGitLab(Object.fromEntries(paths.map(path => [path, null])), 'Fewer files')
+    postWithCsrf(merge).its('status').should('equal', 200)
   })
 
   it('pulls commits made on GitLab into the project', function () {

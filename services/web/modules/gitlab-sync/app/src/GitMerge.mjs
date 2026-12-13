@@ -1,8 +1,9 @@
-import { normalize } from 'path/posix'
+import { dirname, normalize } from 'path/posix'
 import pLimit from 'p-limit'
 import { createHash } from 'crypto'
 import { unlink } from 'fs/promises'
 import logger from '@overleaf/logger'
+import Settings from '@overleaf/settings'
 import SyncStateManager from './SyncStateManager.mjs'
 import api from './GitLabApiClient.mjs'
 import HistoryManager from './HistoryManager.mjs'
@@ -12,6 +13,8 @@ import LockManager from '../../../../app/src/infrastructure/LockManager.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
 import FileWriter from '../../../../app/src/infrastructure/FileWriter.mjs'
 import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
+import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
+import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
 import EditorController from '../../../../app/src/Features/Editor/EditorController.mjs'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
@@ -556,6 +559,7 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
   if (invalidFiles.length > 0) {
     logger.warn({ projectId, invalidFiles }, 'Invalid file paths detected at Git server')
   }
+  await checkEntityLimit(projectId, updates.map(path => '/' + path))
   // Download every changed file first, so that a failed or too large file
   // leaves the project untouched. Wait for all downloads before cleaning up.
   const limit = pLimit(api.maxConcurrency)
@@ -874,6 +878,24 @@ function gitBlobShaFromString(str) {
   return gitBlobSha(Buffer.from(str, 'utf8'))
 }
 
+// Core checks maxEntitiesPerProject before adding each doc, file or folder:
+// count the ones the pull adds first, so that no write fails halfway
+async function checkEntityLimit(projectId, paths) {
+  const project = await ProjectGetter.promises.getProject(projectId, { rootFolder: 1 })
+  const { docs, files, folders } = ProjectEntityHandler.getAllEntitiesFromProject(project)
+  const existing = new Set([...docs, ...files, ...folders].map(entity => entity.path))
+  const added = new Set()
+  for (const path of paths) {
+    for (let p = path; !existing.has(p); p = dirname(p)) added.add(p)
+  }
+  // existing holds the root folder, which is not counted; the last entity is
+  // added while the project holds existing + added - 1 entities
+  const count = existing.size - 1 + added.size - 1
+  if (added.size > 0 && count > Settings.maxEntitiesPerProject) {
+    throw new Errors.TooManyFilesError('project has too many files')
+  }
+}
+
 function validateFileName(name) {
   if (
     typeof name !== 'string' ||
@@ -887,6 +909,7 @@ function validateFileName(name) {
     normalized !== name ||
     normalized.startsWith('/') ||
     normalized.startsWith('../') ||
+    !SafePath.isAllowedLength('/' + name) ||
     !SafePath.isCleanPath(name)
   ) return { name }
 
