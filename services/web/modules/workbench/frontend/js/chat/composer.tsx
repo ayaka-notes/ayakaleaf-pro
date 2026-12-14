@@ -3,7 +3,7 @@
  * paste or drop,
  * a note of the selected lines that go along, and send or stop.
  */
-import { forwardRef, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FileUIPart } from 'ai'
 import OLIconButton from '@/shared/components/ol/ol-icon-button'
@@ -33,11 +33,13 @@ const Composer = forwardRef<
   {
     working: boolean
     selectionNote?: string
+    /** overleaf-lab (model picker): a control row above the send button, e.g. the model + effort picker */
+    slot?: ReactNode
     onSend: (draft: Draft) => void
     onStop: () => void
     onProblem: (message: string | false) => void
   }
->(function Composer({ working, selectionNote, onSend, onStop, onProblem }, ref) {
+>(function Composer({ working, selectionNote, slot, onSend, onStop, onProblem }, ref) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [focused, setFocused] = useState(false)
@@ -180,6 +182,7 @@ const Composer = forwardRef<
             onClick={() => picker.current?.click()}
           />
         </OLTooltip>
+        {slot}
         <span className="flex-grow-1" />
         {working ? (
           <OLIconButton icon="stop_circle" variant="ghost" style={{ ...flatGhost, ...plain }} accessibilityLabel={t('stop')} onClick={onStop} />

@@ -21,12 +21,14 @@ import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-
 import useAiConsent from '@/shared/hooks/use-ai-consent'
 import useAbortController from '@/shared/hooks/use-abort-controller'
 import AiPaywallNotification from '@/shared/components/ai-paywall-notification'
-import useAiAccess from '../hooks/use-ai-access'
+import useAiAccess, { useTextExtract, useModelSelection } from '../hooks/use-ai-access'
 import { useProjectActions } from '../hooks/use-project-actions'
 import { TOOLS, type Respond } from '../agent/tools'
 import { AiUnavailableError, QuotaExceededError, ToolBudgetError, ToolRefusal } from '../errors'
 import MessageView, { CONTEXT_OPEN } from './message-view'
 import Composer, { type Draft } from './composer'
+import ModelPicker from './model-picker'
+import { readModelPreference } from './model-preference'
 import StarterPrompts from './starter-prompts'
 import ConsentCard from './consent-card'
 import { AiOffNotice, ChatFailedNotice, ChatNotice, QuotaNotice } from './notices'
@@ -76,7 +78,19 @@ function useFollowBottom(trigger: unknown) {
   return { box, onScroll }
 }
 
-export default function ChatView({ chatId, view }: { chatId: string; view: EditorView }) {
+export default function ChatView({
+  chatId,
+  view,
+  initialMessages,
+  onMessages,
+}: {
+  chatId: string
+  view: EditorView
+  /** overleaf-lab (merge phase 2): seeded turns when a stored conversation is opened. */
+  initialMessages?: UIMessage[]
+  /** overleaf-lab (merge phase 2): live message report for history persistence. */
+  onMessages?: (messages: UIMessage[]) => void
+}) {
   const {
     hasSuggestionsLeft,
     premiumSuggestionResetDate,
@@ -89,6 +103,12 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
   } = useEditorContext()
   const { hasGivenAiConsent } = useAiConsent()
   const hasAccess = useAiAccess()
+  // overleaf-lab (composer model picker): shown only when a user/site lane can
+  // resolve (operator gateway set → its single configured model is used)
+  const showModelPicker = useModelSelection()
+  // overleaf-lab (2026-11): the user’s text-extraction mode — render_pdf_page
+  // returns page text instead of a page image so text-only lanes can read it.
+  const textExtract = useTextExtract()
   const aiOffHere = getMeta('ol-showAiFeaturesDisabled')
   const { signal } = useAbortController()
   const actions = useProjectActions()
@@ -146,6 +166,10 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
         prepareSendMessagesRequest({ id, messages, trigger, messageId }) {
           const kept = summaryRef.current
           const from = kept ? messages.findIndex(m => m.id === kept.upToMessageId) + 1 : 0
+          // overleaf-lab (composer model picker): the persisted model + effort
+          // choice goes with EVERY request (read at send time, so a change
+          // made between sends applies immediately). '' = the lane default.
+          const pref = readModelPreference()
           return {
             body: {
               id,
@@ -154,6 +178,11 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
               messages: messages.slice(from),
               summary: kept?.summary,
               enabledTools: SERVER_TOOLS,
+              // overleaf-lab (merge phase 3): let the shared usage ledger group
+              // workbench calls per project (same scoping as the llm endpoint).
+              projectId: getMeta('ol-project_id'),
+              modelSelection: pref.model || undefined,
+              reasoningEffort: pref.effort || undefined,
             },
           }
         },
@@ -163,15 +192,32 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
           if (response.status === 403) throw new AiUnavailableError()
           if (response.status === 409) throw new ToolBudgetError()
           if (response.status === 429) throw new QuotaExceededError()
+          // overleaf-lab (composer model picker): surface the server's
+          // selection errors with their codes so onError can explain them.
+          if (response.status === 400) {
+            const data = await response.clone().json().catch(() => null)
+            const code = data && typeof data === 'object' && typeof data.error === 'string' ? data.error : null
+            if (code === 'ai_model_unavailable') throw new Error('ai_model_unavailable')
+            if (code === 'ai_effort_unsupported') throw new Error('ai_effort_unsupported')
+          }
           return response
         },
       }),
     []
   )
 
-  const { messages, setMessages, sendMessage, addToolOutput, stop, status } = useChat({
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    addToolOutput,
+    stop,
+    status,
+  } = useChat({
     id: chatId,
     transport,
+    // overleaf-lab (merge phase 2): seeded from the stored conversation on open.
+    ...(initialMessages ? { messages: initialMessages } : {}),
     // A tool that ends after Stop must not start the next step
     sendAutomaticallyWhen: options =>
       !stopped.current && lastAssistantMessageIsCompleteWithToolCalls(options),
@@ -187,9 +233,59 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
       } else if (error instanceof ToolBudgetError) {
         setProblem(error.message)
       } else if (error.message === 'ai_pdf_not_supported') {
-        // Set by the server when the model refused a chat with a PDF file
+        // overleaf-lab (2026-11): legacy code path (pre split) — keep handling
+        setProblem('The current model cannot read PDF files. Choose a vision-capable model for Chat in LLM settings.')
+      } else if (error.message === 'ai_pdf_not_supported_site') {
+        // overleaf-lab (ayakaleaf #122 follow-up, 2026-10-28): operator gateway
+        // refused the PDF-bearing request — gateway file handling or the
+        // AI_PDF_MODEL configuration; the status alone cannot tell which.
         setProblem(
-          'The AI model cannot read PDF files. Ask your administrator to set AI_PDF_MODEL to a model that can.'
+          "The AI service rejected this request containing a PDF. Ask the administrator to check the gateway's PDF file support and the PDF model configuration."
+        )
+      } else if (error.message === 'ai_pdf_not_supported_byo') {
+        // BYO/site lane: the user's model choice (or a text-only model) is the
+        // cause — point at the two levers that work for them.
+        setProblem(
+          'The model for this chat rejected the PDF. Choose a PDF-capable model for Chat in LLM settings, or enable “Read images & PDF attachments as text (OCR)” in your LLM settings.'
+        )
+      } else if (error.message === 'ai_pdf_unreadable') {
+        // overleaf-lab (bug hunt 2026-11): OCR text mode was ON but the server
+        // could not extract readable text from this PDF (scanned pages the
+        // OCR did not read, or a format it cannot open). Saying "enable OCR" 
+        // would be wrong — it was already on.
+        setProblem(
+          'The "read as text" mode was on, but the server could not extract usable text from this PDF (it may be a blurry scan or an unsupported format). If the text is important, re-save the PDF with a text layer, or pick a PDF-capable model for Chat in your LLM settings.'
+        )
+      } else if (error.message === 'ai_image_not_supported_byo') {
+        // overleaf-lab (2026-11, owner report): the attached image was routed
+        // to a text-only model and the provider rejected it ("not a
+        // multimodal model"). BYO lane: the user holds the fix — pick an
+        // image-capable model for the chat slot or use the OCR text mode.
+        setProblem(
+          'Your model cannot see images. Pick an image-capable model for Chat in your LLM settings (File → LLM settings) — or enable “Read images & PDF attachments as text (OCR)” in your LLM settings and the image will be read as text instead.'
+        )
+      } else if (error.message === 'ai_image_unreadable') {
+        // overleaf-lab (bug hunt 2026-11): OCR text mode was ON but Tesseract 
+        // could not read this image. Distinct from "mode is off" — the user
+        // already enabled it, so the remedy is about the image or the model.
+        setProblem(
+          'The "read as text" mode was on, but the server could not read text from this image (it may be too blurry, or a format the OCR cannot open). Try a clearer image, or pick an image-capable model for Chat in your LLM settings (File → LLM settings).'
+        )
+      } else if (error.message === 'ai_image_not_supported_site') {
+        // Site/operator lane: no vision model is enabled server-side.
+        setProblem(
+          'No image-capable model is enabled for this chat. Ask your administrator to enable a vision model, or enable “Read images & PDF attachments as text (OCR)” in your LLM settings.'
+        )
+      } else if (error.message === 'ai_model_unavailable') {
+        // Composer picker: the chosen model no longer resolves (the row or
+        // model was removed from LLM settings, or the admin allowlist lost it).
+        setProblem(
+          'The selected model is no longer available in your LLM settings. Reset the model in the composer picker (the psychology icon next to the attach button).'
+        )
+      } else if (error.message === 'ai_effort_unsupported') {
+        // Composer picker: the gateway protocol does not take the effort.
+        setProblem(
+          'This model does not support the selected reasoning effort. Choose a different effort (or Off) in the composer picker.'
         )
       } else {
         debugConsole.error(error)
@@ -215,6 +311,7 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
               openPath: path,
               actions: actionsRef.current,
               signal: controller.signal,
+              textExtract,
             })
           ),
           controller.signal
@@ -240,6 +337,15 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
       }
     },
   })
+
+  // overleaf-lab (merge phase 2): report the live messages upward so the panel
+  // can persist them (debounced there). The initial report covers seeded turns.
+  const onMessagesRef = useRef(onMessages)
+  onMessagesRef.current = onMessages
+  useEffect(() => {
+    onMessagesRef.current?.(messages)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages])
 
   // A new chat must not keep running when the panel goes away
   const stopRef = useRef(stop)
@@ -363,6 +469,7 @@ export default function ChatView({ chatId, view }: { chatId: string; view: Edito
         <Composer
           working={status === 'submitted' || status === 'streaming' || toolsRunning > 0}
           selectionNote={selectionNote}
+          slot={showModelPicker ? <ModelPicker /> : undefined}
           onSend={send}
           onStop={stopReply}
           onProblem={message => setProblem(message)}
