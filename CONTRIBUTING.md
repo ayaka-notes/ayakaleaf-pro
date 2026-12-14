@@ -1,3 +1,24 @@
+# Contributing to Ayakaleaf
+
+Ayakaleaf is built on Overleaf Community Edition. We leave the original Overleaf code as it is (except for very small changes and fixes that cannot be avoided) and add our features as modules and services of our own, so each new Overleaf release merges cleanly. This keeps Ayakaleaf maintainable, so the project and the tools built around it can last for the long term.
+
+We accept pull requests that:
+
+- Add or fix a module in `services/web/modules/`.
+- Add or fix a service of our own, such as `services/third-party-datastore` or `services/linked-url-proxy`, or add a new one when a feature needs it.
+- Maintain the scripts the project needs: build, CI, `develop/` and the E2E toolkit in `server-ce/test/toolkit/`.
+
+Please keep in mind:
+
+- We do not accept changes to Overleaf's own code (`services/web/app/src`, the core of `services/web/frontend/js`, and the services that come from Overleaf). If you hit a bug there, or your module needs a hook there, open an issue first.
+- New UI text goes in `services/web/locales/locales_patches/added/`, for every language, not in `services/web/locales/*.json`.
+- Keep each pull request to one topic. Do not reformat, rename or rewrite code your change is not about.
+- Add an E2E case for your fix or feature in `server-ce/test/toolkit/suites/`, in the folder of the module it changes.
+
+The Contributor License Agreement checkbox in the pull request template comes from Overleaf's template. You do not need to sign it for Ayakaleaf. Feel free to open a pull request!
+
+---
+
 # Contributing to Overleaf
 
 Thank you for reading this! If you'd like to report a bug or join in the development
