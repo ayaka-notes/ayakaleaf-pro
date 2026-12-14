@@ -523,6 +523,72 @@ describe('syncing a linked project', function () {
       .then((entities: { path: string }[]) => entities.map(e => e.path))
   }
 
+  it('rejects the whole pull when one file exceeds the upload limit', function () {
+    commitOnGitHub({
+      'added.tex': 'New file',
+      'notes.txt': null,
+      'oversized.bin': { randomBytes: 50 * 1024 * 1024 + 1 },
+    }, 'Include an oversized file')
+    const merge = `/project/${projectId}/github-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('File too large')
+    })
+    entityPaths().should('include', '/notes.txt').and('not.include', '/added.tex')
+      .and('not.include', '/oversized.bin')
+
+    commitOnGitHub({ 'oversized.bin': null }, 'Remove oversized file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/added.tex').and('not.include', '/notes.txt')
+  })
+
+  it('skips a file whose name or path is not allowed and pulls the rest', function () {
+    const longPath = `${'d'.repeat(200)}/`.repeat(6) + 'long.tex'
+    commitOnGitHub({ 'fine.tex': 'Fine', 'bad*name.tex': 'Bad', [longPath]: 'Long' }, 'One file name not allowed')
+    postWithCsrf(`/project/${projectId}/github-sync/merge`).its('status').should('equal', 200)
+    entityPaths().should('include', '/fine.tex').and('not.include', '/bad*name.tex')
+      .and('not.include', '/' + longPath)
+  })
+
+  it('rejects the whole pull when the project would have too many files', function () {
+    const paths = Array.from({ length: 50 }, (_, i) => `many/${i}.tex`)
+    commitOnGitHub(Object.fromEntries(paths.map(path => [path, 'Many'])), 'Too many files')
+    const merge = `/project/${projectId}/github-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('This project has reached the 50 file limit')
+    })
+    entityPaths().should(projectPaths => {
+      expect(projectPaths.filter(path => path.startsWith('/many/'))).to.be.empty
+    })
+
+    commitOnGitHub(Object.fromEntries(paths.map(path => [path, null])), 'Fewer files')
+    postWithCsrf(merge).its('status').should('equal', 200)
+  })
+
+  it('rejects the whole pull when a file and a folder swap', function () {
+    const merge = `/project/${projectId}/github-sync/merge`
+    commitOnGitHub({ 'swap/a.tex': 'A', plain: 'Plain' }, 'A folder and a file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+
+    // A folder that becomes a file, or a file that becomes a folder, is
+    // still in the project when the new one is written
+    commitOnGitHub({ 'swap/a.tex': null, swap: 'Swap', 'other.tex': 'Other' }, 'The folder becomes a file')
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('A file or folder with this name already exists')
+    })
+    entityPaths().should('include', '/swap/a.tex').and('not.include', '/other.tex')
+
+    commitOnGitHub({ swap: null, plain: null, 'plain/b.tex': 'B' }, 'The file becomes a folder')
+    postWithCsrf(merge).its('status').should('equal', 422)
+    entityPaths().should('include', '/plain').and('not.include', '/other.tex')
+
+    commitOnGitHub({ 'plain/b.tex': null }, 'Nothing swapped')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/other.tex').and('not.include', '/swap/a.tex').and('not.include', '/plain')
+  })
+
   it('pulls commits made on GitHub into the project', function () {
     commitOnGitHub(
       {
