@@ -1,5 +1,7 @@
 import { v4 as uuid } from 'uuid'
-import { DEFAULT_PASSWORD } from '../../../../helpers/login'
+import { auditEntries } from '../../../../helpers/auditLog'
+import { currentUser } from '../../../../helpers/auth'
+import { DEFAULT_PASSWORD, login } from '../../../../helpers/login'
 import {
   activationLink,
   emailsTo,
@@ -7,13 +9,14 @@ import {
   waitForEmail,
 } from '../../../../helpers/mailpit'
 import { postRegister } from '../../../../helpers/register'
+import { ADMIN_EMAIL, ensureAdminExists } from '../../../../helpers/users'
 
 // login-register module with OVERLEAF_ALLOW_PUBLIC_REGISTRATION=@example.com:
 // only that domain can sign up, with the email alone. A successful sign up
 // sends an activation email, through Mailpit (services/mailpit).
 
 describe('register restricted to a domain', function () {
-  it('shows only the email field', function () {
+  it('shows no password field', function () {
     cy.visit('/register')
     cy.findByLabelText('email')
     cy.findByLabelText('password').should('not.exist')
@@ -72,14 +75,27 @@ describe('activation email of a sign up', function () {
 
   it('sends the activation email, whose link sets the password', function () {
     const email = `new-${uuid()}@example.com`
-    postRegister({ email }).its('status').should('equal', 200)
+    // in upper case, the account has it in lower case
+    postRegister({ email: email.toUpperCase(), first_name: '', last_name: '' })
+      .its('status')
+      .should('equal', 200)
     waitForEmail(email).then(text => {
       cy.clearAllCookies()
       cy.visit(activationLink(text))
       cy.get('input[name="password"]').type(DEFAULT_PASSWORD)
       cy.findByRole('button', { name: 'Activate' }).click()
       cy.url().should('contain', '/project')
+      // the name was left empty: core takes the start of the email
+      currentUser().its('first_name').should('equal', email.split('@')[0])
     })
+  })
+
+  it('refuses a name that is too long, as the account settings do', function () {
+    const email = `long-${uuid()}@example.com`
+    postRegister({ email, first_name: 'a'.repeat(256) })
+      .its('status')
+      .should('equal', 400)
+    emailsTo(email).should('be.empty')
   })
 
   it('signs up when the email cannot be sent, and sends it on the next try', function () {
@@ -90,7 +106,18 @@ describe('activation email of a sign up', function () {
 
     // Signing up again sends the activation email of the account
     refuseEmails(false)
-    postRegister({ email }).its('status').should('equal', 200)
+    postRegister({ email: email.toUpperCase() })
+      .its('status')
+      .should('equal', 200)
     waitForEmail(email).should('contain', '/user/activate?token=')
+
+    // the account is on its own audit log once: the second sign up only sent
+    // the email again
+    ensureAdminExists()
+    login(ADMIN_EMAIL)
+    auditEntries(email, 'create-account').then(entries => {
+      expect(entries).to.have.length(1)
+      expect(entries[0].initiatorEmail).to.equal(email)
+    })
   })
 })

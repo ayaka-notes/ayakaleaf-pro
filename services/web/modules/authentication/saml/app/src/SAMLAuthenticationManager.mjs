@@ -95,7 +95,9 @@ const SAMLAuthenticationManager = {
         samlIdentifiers: [{ providerId: provider.id }],
         analyticsId: crypto.randomUUID(),
       })
-      await logLoginEntry(user, 'create-account', auditLog)
+      await logLoginEntry(user, 'create-account', auditLog, {
+            isAdmin: Boolean(user.isAdmin),
+          })
     }
     if (!identityLinked) {
       // cannot use SAMLIdentityManager.linkAccounts because affiliations service is not there.

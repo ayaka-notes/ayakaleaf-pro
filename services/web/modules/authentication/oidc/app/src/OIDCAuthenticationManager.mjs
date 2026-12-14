@@ -150,7 +150,9 @@ const OIDCAuthenticationManager = {
         holdingAccount: String(access?.reason || '').startsWith('invited-'),
         analyticsId: crypto.randomUUID(),
       })
-      await logLoginEntry(user, 'create-account', auditLog)
+      await logLoginEntry(user, 'create-account', auditLog, {
+            isAdmin: Boolean(user.isAdmin),
+          })
     }
 
     // --- link the SSO identity to the account (re-linking over an
