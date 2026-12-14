@@ -1,3 +1,9 @@
+import {
+  expectRoutesAnswer,
+  setUserFeatures,
+  storedFeatures,
+  visitWithFeatures,
+} from '../../../helpers/adminTools'
 import { git, workingCopy } from '../../../helpers/git'
 import { login } from '../../../helpers/login'
 import { expectOwnAuditEntry, expectProjectAuditEntry } from '../../../helpers/auditLog'
@@ -799,6 +805,80 @@ describe('syncing a linked project', function () {
       .then((entities: { path: string }[]) => entities.map(e => e.path))
   }
 
+  it('rejects the whole pull when one file exceeds the upload limit', function () {
+    commitOnGitea(fullName, {
+      'added.tex': 'New file',
+      'notes.txt': null,
+      'oversized.bin': 'x'.repeat(1024 * 1024 + 1),
+    }, 'Include an oversized file')
+    const merge = `/project/${projectId}/gitea-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('File too large')
+    })
+    entityPaths().should('include', '/notes.txt').and('not.include', '/added.tex')
+      .and('not.include', '/oversized.bin')
+
+    commitOnGitea(fullName, { 'oversized.bin': null }, 'Remove oversized file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/added.tex').and('not.include', '/notes.txt')
+  })
+
+  it('skips a file whose name or path is not allowed and pulls the rest', function () {
+    const longPath = `${'d'.repeat(200)}/`.repeat(6) + 'long.tex'
+    commitOnGitea(fullName, { 'fine.tex': 'Fine', 'bad*name.tex': 'Bad' }, 'One file name not allowed')
+    // Gitea's API refuses a path this long, a push does not
+    cloneRepo(fullName).then(dir => {
+      writeFiles(dir, { [longPath]: 'Long' })
+      gitIn(dir, "git add -A && git commit -qm 'One path too long' && git push -q origin main")
+    })
+    postWithCsrf(`/project/${projectId}/gitea-sync/merge`).its('status').should('equal', 200)
+    entityPaths().should('include', '/fine.tex').and('not.include', '/bad*name.tex')
+      .and('not.include', '/' + longPath)
+  })
+
+  it('rejects the whole pull when the project would have too many files', function () {
+    const paths = Array.from({ length: 50 }, (_, i) => `many/${i}.tex`)
+    commitOnGitea(fullName, Object.fromEntries(paths.map(path => [path, 'Many'])), 'Too many files')
+    const merge = `/project/${projectId}/gitea-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('This project has reached the 50 file limit')
+    })
+    entityPaths().should(projectPaths => {
+      expect(projectPaths.filter(path => path.startsWith('/many/'))).to.be.empty
+    })
+
+    commitOnGitea(fullName, Object.fromEntries(paths.map(path => [path, null])), 'Fewer files')
+    postWithCsrf(merge).its('status').should('equal', 200)
+  })
+
+  it('rejects the whole pull when a file and a folder swap', function () {
+    const merge = `/project/${projectId}/gitea-sync/merge`
+    commitOnGitea(fullName, { 'swap/a.tex': 'A', plain: 'Plain' }, 'A folder and a file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+
+    // A folder that becomes a file, or a file that becomes a folder, is
+    // still in the project when the new one is written. Gitea's API refuses
+    // these commits, a push does not
+    cloneRepo(fullName).then(dir => {
+      gitIn(dir, "git rm -rq swap && echo Swap > swap && echo Other > other.tex && git add -A && git commit -qm 'The folder becomes a file' && git push -q origin main")
+      postWithCsrf(merge).then(response => {
+        expect(response.status).to.equal(422)
+        expect(response.body.message).to.equal('A file or folder with this name already exists')
+      })
+      entityPaths().should('include', '/swap/a.tex').and('not.include', '/other.tex')
+
+      gitIn(dir, "git rm -q swap plain && mkdir plain && echo B > plain/b.tex && git add -A && git commit -qm 'The file becomes a folder' && git push -q origin main")
+      postWithCsrf(merge).its('status').should('equal', 422)
+      entityPaths().should('include', '/plain').and('not.include', '/other.tex')
+
+      gitIn(dir, "git rm -rq plain && git commit -qm 'Nothing swapped' && git push -q origin main")
+    })
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/other.tex').and('not.include', '/swap/a.tex').and('not.include', '/plain')
+  })
+
   it('pulls commits made on Gitea into the project', function () {
     commitOnGitea(
       fullName,
@@ -1481,6 +1561,79 @@ describe('collaborators', function () {
       })
         .its('status')
         .should('equal', 403)
+    })
+  })
+})
+
+describe('a user Gitea is turned off for', function () {
+  const member = `gitea-off-${Date.now()}@example.com`
+
+  before(function () {
+    cy.clearAllCookies()
+    ensureUserExists(member)
+  })
+
+  it('hides it and refuses its routes until it is on again', function () {
+    // Nobody turned it off yet: nothing is stored, and the user has it
+    storedFeatures(member).should('not.have.property', 'gitea')
+    login(member)
+    linkGiteaAccount()
+    createProject(projectName('Gitea off')).then(projectId => {
+      login(ADMIN_EMAIL)
+      setUserFeatures(member, { gitea: false })
+      storedFeatures(member).its('gitea').should('equal', false)
+
+      login(member)
+      visitWithFeatures('/user/settings')
+      cy.findByRole('heading', { name: 'Change password' }).should('exist')
+      giteaWidget().should('not.exist')
+
+      cy.visit('/project')
+      cy.intercept('GET', '/system/features').as('features')
+      cy.findAllByRole('button', { name: 'New project' }).first().click()
+      cy.wait('@features')
+      cy.findByRole('menuitem', { name: 'Blank project' }).should('exist')
+      cy.findByRole('menuitem', { name: 'Import from Gitea' }).should(
+        'not.exist'
+      )
+
+      cy.intercept('GET', '/system/features').as('features')
+      openProject(projectId)
+      cy.wait('@features')
+      openRailTab('Integrations')
+      cy.findByText('Git clone this project.').should('exist')
+      cy.findByRole('button', { name: /Gitea/ }).should('not.exist')
+
+      cy.visit('/project')
+      expectRoutesAnswer(403, [
+        ['GET', '/user/gitea-sync/oauth2'],
+        ['GET', '/user/gitea-sync/oauth2/callback?code=code&state=state'],
+        ['GET', '/user/gitea-sync/status'],
+        ['GET', '/user/gitea-sync/orgs'],
+        ['GET', '/user/gitea-sync/repos'],
+        ['POST', '/project/new/gitea-sync', { projectName: 'x', repo: 'x/x' }],
+        ['POST', `/project/${projectId}/gitea-sync/export`, {}],
+        ['GET', `/project/${projectId}/gitea-sync/state`],
+        ['GET', `/project/${projectId}/gitea-sync/merge/overview`],
+        ['POST', `/project/${projectId}/gitea-sync/merge`, {}],
+      ])
+      // Unlinking stays open. Gitea has no API to revoke the token: unlinking
+      // forgets it
+      postWithCsrf('/user/gitea-sync/unlink', {})
+        .its('status')
+        .should('equal', 200)
+
+      // The admin, who has it on, keeps it
+      login(ADMIN_EMAIL)
+      connectionStatus().should('equal', false)
+      setUserFeatures(member, { gitea: true })
+      storedFeatures(member).its('gitea').should('equal', true)
+
+      login(member)
+      connectionStatus().should('equal', false)
+      linkGiteaAccount()
+      connectionStatus().should('equal', true)
+      projectSyncState(projectId).should('exist')
     })
   })
 })
