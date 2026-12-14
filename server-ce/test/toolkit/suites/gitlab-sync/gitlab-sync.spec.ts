@@ -1,3 +1,9 @@
+import {
+  expectRoutesAnswer,
+  setUserFeatures,
+  storedFeatures,
+  visitWithFeatures,
+} from '../../../helpers/adminTools'
 import { login } from '../../../helpers/login'
 import { expectOwnAuditEntry, expectProjectAuditEntry } from '../../../helpers/auditLog'
 import {
@@ -642,6 +648,72 @@ describe('syncing a linked project', function () {
       .its('body.entities')
       .then((entities: { path: string }[]) => entities.map(e => e.path))
   }
+
+  it('rejects the whole pull when one file exceeds the upload limit', function () {
+    commitOnGitLab({
+      'added.tex': 'New file',
+      'notes.txt': null,
+      'oversized.bin': { randomBytes: 50 * 1024 * 1024 + 1 },
+    }, 'Include an oversized file')
+    const merge = `/project/${projectId}/gitlab-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('File too large')
+    })
+    entityPaths().should('include', '/notes.txt').and('not.include', '/added.tex')
+      .and('not.include', '/oversized.bin')
+
+    commitOnGitLab({ 'oversized.bin': null }, 'Remove oversized file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/added.tex').and('not.include', '/notes.txt')
+  })
+
+  it('skips a file whose name or path is not allowed and pulls the rest', function () {
+    const longPath = `${'d'.repeat(200)}/`.repeat(6) + 'long.tex'
+    commitOnGitLab({ 'fine.tex': 'Fine', 'bad*name.tex': 'Bad', [longPath]: 'Long' }, 'One file name not allowed')
+    postWithCsrf(`/project/${projectId}/gitlab-sync/merge`).its('status').should('equal', 200)
+    entityPaths().should('include', '/fine.tex').and('not.include', '/bad*name.tex')
+      .and('not.include', '/' + longPath)
+  })
+
+  it('rejects the whole pull when the project would have too many files', function () {
+    const paths = Array.from({ length: 50 }, (_, i) => `many/${i}.tex`)
+    commitOnGitLab(Object.fromEntries(paths.map(path => [path, 'Many'])), 'Too many files')
+    const merge = `/project/${projectId}/gitlab-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('This project has reached the 50 file limit')
+    })
+    entityPaths().should(projectPaths => {
+      expect(projectPaths.filter(path => path.startsWith('/many/'))).to.be.empty
+    })
+
+    commitOnGitLab(Object.fromEntries(paths.map(path => [path, null])), 'Fewer files')
+    postWithCsrf(merge).its('status').should('equal', 200)
+  })
+
+  it('rejects the whole pull when a file and a folder swap', function () {
+    const merge = `/project/${projectId}/gitlab-sync/merge`
+    commitOnGitLab({ 'swap/a.tex': 'A', plain: 'Plain' }, 'A folder and a file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+
+    // A folder that becomes a file, or a file that becomes a folder, is
+    // still in the project when the new one is written
+    commitOnGitLab({ 'swap/a.tex': null, swap: 'Swap', 'other.tex': 'Other' }, 'The folder becomes a file')
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('A file or folder with this name already exists')
+    })
+    entityPaths().should('include', '/swap/a.tex').and('not.include', '/other.tex')
+
+    commitOnGitLab({ swap: null, plain: null, 'plain/b.tex': 'B' }, 'The file becomes a folder')
+    postWithCsrf(merge).its('status').should('equal', 422)
+    entityPaths().should('include', '/plain').and('not.include', '/other.tex')
+
+    commitOnGitLab({ 'plain/b.tex': null }, 'Nothing swapped')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/other.tex').and('not.include', '/swap/a.tex').and('not.include', '/plain')
+  })
 
   it('pulls commits made on GitLab into the project', function () {
     commitOnGitLab(
@@ -1352,6 +1424,78 @@ describe('collaborators', function () {
       })
         .its('status')
         .should('equal', 403)
+    })
+  })
+})
+
+describe('a user GitLab is turned off for', function () {
+  const member = `gitlab-off-${Date.now()}@example.com`
+
+  before(function () {
+    cy.clearAllCookies()
+    ensureUserExists(member)
+  })
+
+  it('hides it and refuses its routes until it is on again', function () {
+    // Nobody turned it off yet: nothing is stored, and the user has it
+    storedFeatures(member).should('not.have.property', 'gitlab')
+    login(member)
+    linkGitLabAccount()
+    createProject(projectName('GitLab off')).then(projectId => {
+      login(ADMIN_EMAIL)
+      setUserFeatures(member, { gitlab: false })
+      storedFeatures(member).its('gitlab').should('equal', false)
+
+      login(member)
+      visitWithFeatures('/user/settings')
+      cy.findByRole('heading', { name: 'Change password' }).should('exist')
+      gitlabWidget().should('not.exist')
+
+      cy.visit('/project')
+      cy.intercept('GET', '/system/features').as('features')
+      cy.findAllByRole('button', { name: 'New project' }).first().click()
+      cy.wait('@features')
+      cy.findByRole('menuitem', { name: 'Blank project' }).should('exist')
+      cy.findByRole('menuitem', { name: 'Import from GitLab' }).should(
+        'not.exist'
+      )
+
+      cy.intercept('GET', '/system/features').as('features')
+      openProject(projectId)
+      cy.wait('@features')
+      openRailTab('Integrations')
+      cy.findByText('Git clone this project.').should('exist')
+      cy.findByRole('button', { name: /GitLab/ }).should('not.exist')
+
+      cy.visit('/project')
+      expectRoutesAnswer(403, [
+        ['GET', '/user/gitlab-sync/oauth2'],
+        ['GET', '/user/gitlab-sync/oauth2/callback?code=code&state=state'],
+        ['GET', '/user/gitlab-sync/status'],
+        ['GET', '/user/gitlab-sync/orgs'],
+        ['GET', '/user/gitlab-sync/repos'],
+        ['POST', '/project/new/gitlab-sync', { projectName: 'x', repo: 'x/x' }],
+        ['POST', `/project/${projectId}/gitlab-sync/export`, {}],
+        ['GET', `/project/${projectId}/gitlab-sync/state`],
+        ['GET', `/project/${projectId}/gitlab-sync/merge/overview`],
+        ['POST', `/project/${projectId}/gitlab-sync/merge`, {}],
+      ])
+      // Unlinking stays open
+      postWithCsrf('/user/gitlab-sync/unlink', {})
+        .its('status')
+        .should('be.lessThan', 300)
+      expectTokensRevoked()
+
+      // The admin, who has it on, keeps it
+      login(ADMIN_EMAIL)
+      connectionStatus().should('equal', false)
+      setUserFeatures(member, { gitlab: true })
+      storedFeatures(member).its('gitlab').should('equal', true)
+
+      login(member)
+      linkGitLabAccount()
+      connectionStatus().should('equal', true)
+      projectSyncState(projectId).should('exist')
     })
   })
 })
