@@ -1,7 +1,9 @@
-import { normalize } from 'path/posix'
+import { dirname, normalize } from 'path/posix'
 import pLimit from 'p-limit'
 import { createHash } from 'crypto'
+import { unlink } from 'fs/promises'
 import logger from '@overleaf/logger'
+import Settings from '@overleaf/settings'
 import SyncStateManager from './SyncStateManager.mjs'
 import api from './GiteaApiClient.mjs'
 import HistoryManager from './HistoryManager.mjs'
@@ -9,6 +11,10 @@ import { GitConflictError, GitNotLinkedError, NotFoundError } from './GitSyncErr
 import TokenManager from './TokenManager.mjs'
 import LockManager from '../../../../app/src/infrastructure/LockManager.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
+import FileWriter from '../../../../app/src/infrastructure/FileWriter.mjs'
+import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
+import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
+import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
 import EditorController from '../../../../app/src/Features/Editor/EditorController.mjs'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
@@ -550,13 +556,35 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
   if (invalidFiles.length > 0) {
     logger.warn({ projectId, invalidFiles }, 'Invalid file paths detected at Git server')
   }
+  const projectPaths = await getProjectPaths(projectId)
+  const taken = updates.find(path => isTakenByOtherType(projectPaths, '/' + path))
+  if (taken) throw new Errors.DuplicateNameError('file already exists', { path: taken })
+  checkEntityLimit(projectPaths, updates.map(path => '/' + path))
+  // Download every changed file first, so that a failed or too large file
+  // leaves the project untouched. Wait for all downloads before cleaning up.
   const limit = pLimit(api.maxConcurrency)
-  await Promise.all(
+  let failed = false
+  const downloads = await Promise.allSettled(
     updates.map(path => limit(async () => {
-      const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
-      return UpdateMerger.promises.mergeUpdate(userId, projectId, '/' + path, stream, 'gitea')
+      if (failed) return // a download failed: skip the ones still queued
+      try {
+        const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
+        return await FileWriter.promises.writeStreamToDisk(projectId, stream)
+      } catch (err) {
+        failed = true
+        throw err
+      }
     }))
   )
+  try {
+    const failed = downloads.find(download => download.status === 'rejected')
+    if (failed) throw failed.reason
+    for (const [index, path] of updates.entries()) {
+      await UpdateMerger.promises._mergeUpdate(userId, projectId, '/' + path, downloads[index].value, 'gitea')
+    }
+  } finally {
+    await Promise.all(downloads.filter(download => download.value).map(download => unlink(download.value).catch(() => {})))
+  }
   const localLimit = pLimit(5)
   // Not UpdateMerger.deleteUpdate: it swallows every error, and the sync
   // state would move past a file that is still in the project
@@ -850,6 +878,41 @@ function gitBlobShaFromString(str) {
   return gitBlobSha(Buffer.from(str, 'utf8'))
 }
 
+// The paths of the project's docs and files, and of its folders
+async function getProjectPaths(projectId) {
+  const project = await ProjectGetter.promises.getProject(projectId, { rootFolder: 1 })
+  const { docs, files, folders } = ProjectEntityHandler.getAllEntitiesFromProject(project)
+  return {
+    filePaths: new Set([...docs, ...files].map(entity => entity.path)),
+    folderPaths: new Set(folders.map(entity => entity.path)),
+  }
+}
+
+// Core refuses a doc or file where a folder of that name is, and a folder where
+// a doc or file is, e.g. a folder renamed and a file named like it in one
+// commit: the deletions run after the writes, so the old one is still there
+function isTakenByOtherType({ filePaths, folderPaths }, path) {
+  for (let p = dirname(path); p !== '/'; p = dirname(p)) {
+    if (filePaths.has(p)) return true
+  }
+  return folderPaths.has(path)
+}
+
+// Core checks maxEntitiesPerProject before adding each doc, file or folder:
+// count the ones the pull adds first, so that no write fails halfway
+function checkEntityLimit({ filePaths, folderPaths }, paths) {
+  const added = new Set()
+  for (const path of paths) {
+    for (let p = path; !filePaths.has(p) && !folderPaths.has(p); p = dirname(p)) added.add(p)
+  }
+  // folderPaths holds the root folder, which is not counted; the last entity
+  // is added while the project holds all the others
+  const count = filePaths.size + folderPaths.size - 1 + added.size - 1
+  if (added.size > 0 && count > Settings.maxEntitiesPerProject) {
+    throw new Errors.TooManyFilesError('project has too many files')
+  }
+}
+
 function validateFileName(name) {
   if (
     typeof name !== 'string' ||
@@ -862,7 +925,9 @@ function validateFileName(name) {
   if (
     normalized !== name ||
     normalized.startsWith('/') ||
-    normalized.startsWith('../')
+    normalized.startsWith('../') ||
+    !SafePath.isAllowedLength('/' + name) ||
+    !SafePath.isCleanPath(name)
   ) return { name }
 
   return null
