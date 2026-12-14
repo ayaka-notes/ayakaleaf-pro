@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid'
+import { currentUser } from '../../../../helpers/auth'
 import { DEFAULT_PASSWORD } from '../../../../helpers/login'
 import { activationLink, waitForEmail } from '../../../../helpers/mailpit'
 import { postRegister } from '../../../../helpers/register'
@@ -8,9 +9,11 @@ import { postRegister } from '../../../../helpers/register'
 // activation email (services/mailpit).
 
 describe('register open to any domain with an activation email', function () {
-  it('shows only the email field', function () {
+  it('shows the email and name fields', function () {
     cy.visit('/register')
     cy.findByLabelText('email')
+    cy.findByLabelText('First name')
+    cy.findByLabelText('Last name')
     cy.findByLabelText('password').should('not.exist')
     cy.findByRole('button', { name: 'Create account' })
   })
@@ -30,13 +33,22 @@ describe('register open to any domain with an activation email', function () {
 
   it('signs up any domain, whose activation link sets the password', function () {
     const email = `new-${uuid()}@any-domain.test`
-    postRegister({ email }).its('status').should('equal', 200)
+    // a zero width space, which the account settings show as text too
+    postRegister({ email, first_name: ' Ada ', last_name: 'Love\u200Blace' })
+      .its('status')
+      .should('equal', 200)
     waitForEmail(email).then(text => {
       cy.clearAllCookies()
       cy.visit(activationLink(text))
       cy.get('input[name="password"]').type(DEFAULT_PASSWORD)
       cy.findByRole('button', { name: 'Activate' }).click()
       cy.url().should('contain', '/project')
+      currentUser().then(user => {
+        expect([user.first_name, user.last_name]).to.deep.equal([
+          'Ada',
+          'Love\\u200blace',
+        ])
+      })
     })
   })
 

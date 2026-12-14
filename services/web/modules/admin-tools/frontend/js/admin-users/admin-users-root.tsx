@@ -42,7 +42,7 @@ function AdminUsersRoot() {
   if (!isReady) return null
 
   return (
-    <div className="container admin-panel-container">
+    <div className="container-fluid admin-panel-container">
       <OLRow>
         <OLCol xl={{ span: 10, offset: 1 }}>
           <AdminUsersTabs />
