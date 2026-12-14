@@ -213,7 +213,7 @@ describe('git access to a project', function () {
     pullUntilChanged()
   })
 
-  it('rejects the whole push when one file is too large or has a name that is not allowed', function () {
+  it('rejects the whole push when a file is too large, a path is not allowed or taken, or there are too many files', function () {
     login(owner)
     const dir = workingCopy('upload-limit')
     createGitToken().then(token => {
@@ -245,6 +245,64 @@ describe('git access to a project', function () {
     })
     projectEntities(projectId).should(entities => {
       expect(entities.map(e => e.path)).not.to.include('/fine.tex')
+    })
+
+    const longPath = `${'d'.repeat(200)}/`.repeat(6) + 'long.tex'
+    git(`cd ${dir} && rm 'bad*name.tex' && mkdir -p $(dirname ${longPath}) && echo long > ${longPath}`)
+    gitCommitAllAndPush(dir, 'One path too long').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('long.tex (error)')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).not.to.include('/fine.tex')
+    })
+
+    git(`cd ${dir} && rm -r ${'d'.repeat(200)} && mkdir many && for i in $(seq 1 50); do echo $i > many/$i.tex; done`)
+    gitCommitAllAndPush(dir, 'Too many files').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('This project has reached the 50 file limit')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).not.to.include('/fine.tex')
+      expect(entities.filter(e => e.path.startsWith('/many/'))).to.be.empty
+    })
+
+    git(`cd ${dir} && rm -r many`)
+    gitCommitAllAndPush(dir, 'Fewer files').its('exitCode').should('equal', 0)
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include('/fine.tex')
+    })
+
+    // A folder that becomes a file, or a file that becomes a folder, is
+    // still in the project when the new one is written
+    git(`cd ${dir} && mkdir swap && echo a > swap/a.tex && echo plain > plain`)
+    gitCommitAllAndPush(dir, 'A folder and a file').its('exitCode').should('equal', 0)
+    git(`cd ${dir} && rm -r swap && echo swap > swap && echo other > other.tex`)
+    gitCommitAllAndPush(dir, 'The folder becomes a file').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('swap (error)')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include('/swap/a.tex')
+      expect(entities.map(e => e.path)).not.to.include('/other.tex')
+    })
+
+    git(`cd ${dir} && rm swap plain && mkdir plain && echo b > plain/b.tex`)
+    gitCommitAllAndPush(dir, 'The file becomes a folder').then(result => {
+      expect(result.exitCode).not.to.equal(0)
+      expect(result.stderr).to.contain('plain/b.tex (error)')
+    })
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include.members(['/swap/a.tex', '/plain'])
+      expect(entities.map(e => e.path)).not.to.include('/other.tex')
+    })
+
+    git(`cd ${dir} && rm -r plain`)
+    gitCommitAllAndPush(dir, 'Nothing swapped').its('exitCode').should('equal', 0)
+    projectEntities(projectId).should(entities => {
+      expect(entities.map(e => e.path)).to.include('/other.tex')
+      expect(entities.map(e => e.path)).not.to.include('/swap/a.tex')
+      expect(entities.map(e => e.path)).not.to.include('/plain')
     })
   })
 

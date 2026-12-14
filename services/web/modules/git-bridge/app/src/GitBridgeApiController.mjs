@@ -7,6 +7,7 @@ import { expressify } from '@overleaf/promise-utils'
 import { fetchJson } from '@overleaf/fetch-utils'
 import { promises as fsPromises } from 'fs'
 import { Snapshot } from 'overleaf-editor-core'
+import { dirname } from 'path/posix'
 import jwt from 'jsonwebtoken'
 
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
@@ -390,6 +391,7 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
 
     // Validate files first
     const invalidFiles = []
+    const projectPaths = await getProjectPaths(projectId)
     for (const file of files) {
       const validation = validateFilePath(file.name)
       if (!validation.valid) {
@@ -398,6 +400,8 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
           state: validation.state,
           cleanFile: validation.cleanPath,
         })
+      } else if (file.url && isTakenByOtherType(projectPaths, '/' + file.name)) {
+        invalidFiles.push({ file: file.name, state: 'error' })
       }
     }
     
@@ -418,6 +422,7 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
     // that a failed or too large file leaves the project untouched.
     // If no URL, file exists but hasn't changed - no action needed
     const changedFiles = files.filter(file => file.url)
+    checkEntityLimit(projectPaths, changedFiles.map(file => '/' + file.name))
     const fsPaths = []
     try {
       for (const file of changedFiles) {
@@ -482,14 +487,60 @@ async function processSnapshotPush(projectId, files, postbackUrl, userId) {
     // Send error postback
     if (postbackUrl) {
       try {
-        await sendPostback(postbackUrl, err instanceof Errors.FileTooLargeError
-          ? { code: 'invalidProject', errors: ['File too large'] }
+        const projectError = err instanceof Errors.FileTooLargeError
+          ? 'File too large'
+          : err instanceof Errors.TooManyFilesError
+            ? `This project has reached the ${settings.maxEntitiesPerProject} file limit`
+            : null
+        await sendPostback(postbackUrl, projectError
+          ? { code: 'invalidProject', errors: [projectError] }
           : { code: 'error', message: 'Unexpected Error' }
         )
       } catch (postbackErr) {
         logger.error({ err: postbackErr, projectId }, 'Failed to send error postback')
       }
     }
+  }
+}
+
+/**
+ * The paths of the project's docs and files, and of its folders
+ */
+async function getProjectPaths(projectId) {
+  const project = await ProjectGetter.promises.getProject(projectId, { rootFolder: 1 })
+  const { docs, files, folders } = ProjectEntityHandler.getAllEntitiesFromProject(project)
+  return {
+    filePaths: new Set([...docs, ...files].map(entity => entity.path)),
+    folderPaths: new Set(folders.map(entity => entity.path)),
+  }
+}
+
+/**
+ * Core refuses a doc or file where a folder of that name is, and a folder where
+ * a doc or file is, e.g. a folder renamed and a file named like it in one
+ * commit: the deletions run after the writes, so the old one is still there
+ */
+function isTakenByOtherType({ filePaths, folderPaths }, path) {
+  for (let p = dirname(path); p !== '/'; p = dirname(p)) {
+    if (filePaths.has(p)) return true
+  }
+  return folderPaths.has(path)
+}
+
+/**
+ * Core checks maxEntitiesPerProject before adding each doc, file or folder:
+ * count the ones the push adds first, so that no write fails halfway
+ */
+function checkEntityLimit({ filePaths, folderPaths }, paths) {
+  const added = new Set()
+  for (const path of paths) {
+    for (let p = path; !filePaths.has(p) && !folderPaths.has(p); p = dirname(p)) added.add(p)
+  }
+  // folderPaths holds the root folder, which is not counted; the last entity
+  // is added while the project holds all the others
+  const count = filePaths.size + folderPaths.size - 1 + added.size - 1
+  if (added.size > 0 && count > settings.maxEntitiesPerProject) {
+    throw new Errors.TooManyFilesError('project has too many files')
   }
 }
 
@@ -519,7 +570,10 @@ function validateFilePath(path) {
     return { valid: false, state: 'disallowed' }
   }
 
-  // Same check as the project writes, so that no write fails halfway
+  // Same checks as the project writes, so that no write fails halfway
+  if (!SafePath.isAllowedLength('/' + path)) {
+    return { valid: false, state: 'error' }
+  }
   if (!SafePath.isCleanPath(path)) {
     const cleanPath = path.split('/').map(name => SafePath.clean(name)).join('/')
     return { valid: false, state: 'unclean_name', cleanPath }
