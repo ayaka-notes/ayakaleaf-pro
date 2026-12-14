@@ -805,6 +805,80 @@ describe('syncing a linked project', function () {
       .then((entities: { path: string }[]) => entities.map(e => e.path))
   }
 
+  it('rejects the whole pull when one file exceeds the upload limit', function () {
+    commitOnGitea(fullName, {
+      'added.tex': 'New file',
+      'notes.txt': null,
+      'oversized.bin': 'x'.repeat(1024 * 1024 + 1),
+    }, 'Include an oversized file')
+    const merge = `/project/${projectId}/gitea-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('File too large')
+    })
+    entityPaths().should('include', '/notes.txt').and('not.include', '/added.tex')
+      .and('not.include', '/oversized.bin')
+
+    commitOnGitea(fullName, { 'oversized.bin': null }, 'Remove oversized file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/added.tex').and('not.include', '/notes.txt')
+  })
+
+  it('skips a file whose name or path is not allowed and pulls the rest', function () {
+    const longPath = `${'d'.repeat(200)}/`.repeat(6) + 'long.tex'
+    commitOnGitea(fullName, { 'fine.tex': 'Fine', 'bad*name.tex': 'Bad' }, 'One file name not allowed')
+    // Gitea's API refuses a path this long, a push does not
+    cloneRepo(fullName).then(dir => {
+      writeFiles(dir, { [longPath]: 'Long' })
+      gitIn(dir, "git add -A && git commit -qm 'One path too long' && git push -q origin main")
+    })
+    postWithCsrf(`/project/${projectId}/gitea-sync/merge`).its('status').should('equal', 200)
+    entityPaths().should('include', '/fine.tex').and('not.include', '/bad*name.tex')
+      .and('not.include', '/' + longPath)
+  })
+
+  it('rejects the whole pull when the project would have too many files', function () {
+    const paths = Array.from({ length: 50 }, (_, i) => `many/${i}.tex`)
+    commitOnGitea(fullName, Object.fromEntries(paths.map(path => [path, 'Many'])), 'Too many files')
+    const merge = `/project/${projectId}/gitea-sync/merge`
+    postWithCsrf(merge).then(response => {
+      expect(response.status).to.equal(422)
+      expect(response.body.message).to.equal('This project has reached the 50 file limit')
+    })
+    entityPaths().should(projectPaths => {
+      expect(projectPaths.filter(path => path.startsWith('/many/'))).to.be.empty
+    })
+
+    commitOnGitea(fullName, Object.fromEntries(paths.map(path => [path, null])), 'Fewer files')
+    postWithCsrf(merge).its('status').should('equal', 200)
+  })
+
+  it('rejects the whole pull when a file and a folder swap', function () {
+    const merge = `/project/${projectId}/gitea-sync/merge`
+    commitOnGitea(fullName, { 'swap/a.tex': 'A', plain: 'Plain' }, 'A folder and a file')
+    postWithCsrf(merge).its('status').should('equal', 200)
+
+    // A folder that becomes a file, or a file that becomes a folder, is
+    // still in the project when the new one is written. Gitea's API refuses
+    // these commits, a push does not
+    cloneRepo(fullName).then(dir => {
+      gitIn(dir, "git rm -rq swap && echo Swap > swap && echo Other > other.tex && git add -A && git commit -qm 'The folder becomes a file' && git push -q origin main")
+      postWithCsrf(merge).then(response => {
+        expect(response.status).to.equal(422)
+        expect(response.body.message).to.equal('A file or folder with this name already exists')
+      })
+      entityPaths().should('include', '/swap/a.tex').and('not.include', '/other.tex')
+
+      gitIn(dir, "git rm -q swap plain && mkdir plain && echo B > plain/b.tex && git add -A && git commit -qm 'The file becomes a folder' && git push -q origin main")
+      postWithCsrf(merge).its('status').should('equal', 422)
+      entityPaths().should('include', '/plain').and('not.include', '/other.tex')
+
+      gitIn(dir, "git rm -rq plain && git commit -qm 'Nothing swapped' && git push -q origin main")
+    })
+    postWithCsrf(merge).its('status').should('equal', 200)
+    entityPaths().should('include', '/other.tex').and('not.include', '/swap/a.tex').and('not.include', '/plain')
+  })
+
   it('pulls commits made on Gitea into the project', function () {
     commitOnGitea(
       fullName,
