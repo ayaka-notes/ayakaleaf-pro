@@ -107,7 +107,8 @@ const PersonalAccessTokenManager = {
     // Verify a personal access token
     async verifyToken(accessToken) {
         let query = {
-            accessToken: SecretsHelper.hashSecret(accessToken)
+            accessToken: SecretsHelper.hashSecret(accessToken),
+            type: 'personal_access_token'
         }
 
         let token = await db.oauthAccessTokens.findOne(query)

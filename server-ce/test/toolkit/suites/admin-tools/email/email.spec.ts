@@ -237,7 +237,8 @@ describe('project emails', function () {
       postWithCsrf(`/project/${projectId}/invite`, { email: invitee, privileges: 'readOnly' })
         .its('status')
         .should('equal', 200)
-      waitForEmails(invitee, 1)
+      // the first email is the activation one of createUser
+      waitForEmails(invitee, 2)
       lastEmailText(invitee).then(firstText => {
         const oldLink = inviteLink(firstText)
         login(ADMIN_EMAIL)
@@ -245,7 +246,7 @@ describe('project emails', function () {
         headerAction('Edit').click()
         row(invitee).findByRole('button', { name: 'Resend invite' }).click()
         confirmDialog('Resend invite')
-        waitForEmails(invitee, 2)
+        waitForEmails(invitee, 3)
         lastEmailText(invitee).then(secondText => {
           const newLink = inviteLink(secondText)
           expect(newLink).not.to.equal(oldLink)
