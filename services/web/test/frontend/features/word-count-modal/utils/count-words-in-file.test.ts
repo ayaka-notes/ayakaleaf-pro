@@ -116,4 +116,36 @@ describe('word-count', function () {
       textWords: 3,
     })
   })
+
+  it('does not follow \input/\include into other files when includeIncludedFiles is false', function () {
+    // word-count.tex pulls in extra-words.tex ("test test") via 6 \input/\include
+    // statements. With includeIncludedFiles=false the CURRENT file is counted
+    // only, so those 12 words (48 chars) are excluded, while every other
+    // category (headings, math, captions, ...) is unchanged.
+    countWordsInFile(
+      this.data,
+      this.projectSnapshot,
+      'word-count.tex',
+      '/',
+      this.segmenters,
+      false
+    )
+
+    expect(this.data).to.deep.include({
+      abstractCharacters: 8,
+      abstractWords: 2,
+      captionCharacters: 16,
+      captionWords: 4,
+      footnoteCharacters: 8,
+      footnoteWords: 2,
+      headCharacters: 305,
+      headWords: 53,
+      mathInline: 2,
+      mathDisplay: 4,
+      otherCharacters: 10,
+      otherWords: 2,
+      textCharacters: 201,
+      textWords: 44,
+    })
+  })
 })
