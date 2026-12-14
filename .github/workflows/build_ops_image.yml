@@ -116,22 +116,7 @@ jobs:
       - name: "Sync yarn.lock And Prepare .dockerignore"
         run: |
           docker run --rm -v "$(pwd)":/workspace -w /workspace node:24.18.1 sh -c "corepack enable && yarn install --mode=update-lockfile"
-          # Apply the highest-versioned locale patch over the base locales before extracting
-          patch_dir=$(printf '%s\n' services/web/locales/locales_patches/v*/ | sort -V | tail -n1)
-          if [ -d "$patch_dir" ]; then
-            echo "Applying locale patch: $patch_dir"
-            cp "$patch_dir"*.json services/web/locales/
-          else
-            echo "No locale patch directory found; skipping"
-          fi
-          # Merge the added translations over the patched locales
-          for f in services/web/locales/locales_patches/added/*.json; do
-            [ -f "$f" ] || continue  # no added translations
-            lang=$(basename "$f")
-            [ "$lang" = added-translations.json ] && continue
-            jq -s '.[0] * .[1]' "services/web/locales/$lang" "$f" > "$f.tmp"
-            mv "$f.tmp" "services/web/locales/$lang"
-          done
+          server-ce/bin/import_i18n_patch.sh
           cd ./server-ce/
           cp .dockerignore ../
 
