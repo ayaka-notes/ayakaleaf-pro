@@ -41,6 +41,7 @@ build-base:
 
 
 build-community:
+	bin/import_i18n_patch.sh
 	cp .dockerignore $(MONOREPO_ROOT)
 	docker build \
 	  --build-arg BUILDKIT_INLINE_CACHE=1 \
