@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "다음 계정을 영구적으로 삭제하려 합니다:",
   "about_to_restore_accounts": "다음 사용자 계정을 복원하려 합니다:",
   "about_to_restore_projects": "다음 프로젝트를 복원하려 합니다:",
+  "access_hook_no_access": "현재 __appName__에 접근할 수 없습니다. 나중에 다시 시도하거나 관리자에게 문의하세요.",
   "ask_proj_owner_to_unlink_from_current_x": "프로젝트 소유자(<0>__projectOwnerEmail__</0>)에게 현재 연결된 __provider__ 저장소와의 연결을 해제하고 다른 저장소로 연결을 만들어 달라고 요청하세요.",
   "checking_project_x_status": "__provider__에 프로젝트 상태 확인 중",
   "create_project_in_x": "__provider__ 저장소 만들기",

@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Şu hesapları kalıcı olarak silmek üzeresiniz:",
   "about_to_restore_accounts": "Şu kullanıcı hesaplarını geri yüklemek üzeresiniz:",
   "about_to_restore_projects": "Şu projeleri geri yüklemek üzeresiniz:",
+  "access_hook_no_access": "Şu anda __appName__ erişiminiz yok. Lütfen daha sonra tekrar deneyin veya yöneticinize başvurun.",
   "ask_proj_owner_to_unlink_from_current_x": "Projenin sahibinden (<0>__projectOwnerEmail__</0>) projenin bağlantısını mevcut __provider__ deposundan kaldırmasını ve farklı bir depoyla bağlantı oluşturmasını isteyin.",
   "checking_project_x_status": "Projenin __provider__’daki durumu kontrol ediliyor",
   "create_project_in_x": "__provider__ deposu oluştur",

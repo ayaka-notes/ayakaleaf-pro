@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "您将永久删除下面的账户：",
   "about_to_restore_accounts": "您将恢复下面的用户账户：",
   "about_to_restore_projects": "您将恢复下面的项目：",
+  "access_hook_no_access": "您目前无权访问 __appName__。请稍后重试或联系管理员。",
   "ask_proj_owner_to_unlink_from_current_x": "请求项目所有者 (<0>__projectOwnerEmail__</0>) 取消项目与当前 __provider__ 存储库的链接，并创建与其他存储库的连接。",
   "checking_project_x_status": "正在检查__provider__中的项目状态",
   "create_project_in_x": "创建一个__provider__存储库",

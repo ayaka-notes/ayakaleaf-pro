@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Vous allez supprimer définitivement les comptes suivants :",
   "about_to_restore_accounts": "Vous allez restaurer les comptes utilisateur suivants :",
   "about_to_restore_projects": "Vous allez restaurer les projets suivants :",
+  "access_hook_no_access": "Vous n’avez pas accès à __appName__ pour le moment. Veuillez réessayer plus tard ou contacter votre administrateur.",
   "ask_proj_owner_to_unlink_from_current_x": "Demandez au·à la propriétaire du projet (<0>__projectOwnerEmail__</0>) de dissocier le projet du dépôt __provider__ actuel et de créer une connexion vers un dépôt différent.",
   "checking_project_x_status": "Vérification de l’état du projet dans __provider__",
   "create_project_in_x": "Créer un dépôt __provider__",
