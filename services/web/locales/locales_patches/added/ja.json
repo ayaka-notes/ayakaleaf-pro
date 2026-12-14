@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "次のアカウントを完全に削除します：",
   "about_to_restore_accounts": "次のユーザーアカウントを復元します：",
   "about_to_restore_projects": "次のプロジェクトを復元します：",
+  "access_hook_no_access": "現在 __appName__ にアクセスできません。しばらくしてからもう一度お試しいただくか、管理者にお問い合わせください。",
   "ask_proj_owner_to_unlink_from_current_x": "プロジェクトのオーナー（<0>__projectOwnerEmail__</0>）に、現在の __provider__ リポジトリとのリンクを解除し、別のリポジトリへの接続を作成するよう依頼してください。",
   "checking_project_x_status": "__provider__のプロジェクトステータスを確認中",
   "create_project_in_x": "__provider__リポジトリの作成",
