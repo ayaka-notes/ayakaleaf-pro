@@ -13,8 +13,8 @@ import {
 } from '../../../auditLog.mjs'
 
 // OIDC's email_verified, a string in Amazon Cognito's userinfo, or Microsoft
-// Entra's xms_edov, which Entra sends in the ID token only. Claims vouch only
-// for the email next to them, in userinfo or in the ID token.
+// Entra's xms_edov, true or "1", which Entra sends in the ID token only. Claims
+// vouch only for the email next to them, in userinfo or in the ID token.
 function emailVerifiedByIdP(profile) {
   const email = profile.emails[0].value
   return [profile._json, profile.idTokenClaims].some(
@@ -22,7 +22,8 @@ function emailVerifiedByIdP(profile) {
       claims?.email === email &&
       (claims.email_verified === true ||
         claims.email_verified === 'true' ||
-        claims.xms_edov === true)
+        claims.xms_edov === true ||
+        claims.xms_edov === '1')
   )
 }
 

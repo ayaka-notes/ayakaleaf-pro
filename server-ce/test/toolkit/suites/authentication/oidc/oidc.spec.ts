@@ -334,6 +334,15 @@ describe('linking OIDC to an account', function () {
     currentUser().its('email').should('equal', idpEmail('carol'))
   })
 
+  // Documented as a boolean, but Entra sends "1" for personal accounts
+  it('links the account when the IdP sends xms_edov "1"', function () {
+    login(idpEmail('carol'), carolPassword)
+    unlink()
+    setAuthentikAttributes('carol', { xms_edov: '1' })
+    oidcLogin('carol')
+    currentUser().its('email').should('equal', idpEmail('carol'))
+  })
+
   // Also when a case fails, so later logins of carol are not affected
   after(function () {
     setAuthentikEmail('carol', idpEmail('carol'))
