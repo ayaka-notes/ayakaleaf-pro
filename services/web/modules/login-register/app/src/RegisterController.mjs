@@ -6,6 +6,7 @@ import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
 import HaveIBeenPwned from '../../../../app/src/Features/Authentication/HaveIBeenPwned.mjs'
 import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
+import SystemMessageManager from '../../../../app/src/Features/SystemMessages/SystemMessageManager.mjs'
 import { User } from '../../../../app/src/models/User.mjs'
 import { sanitizeControlCharacters } from '../../../../app/src/infrastructure/Sanitize.mjs'
 import { parseReq, z } from '../../../../app/src/infrastructure/Validation.mjs'
@@ -63,6 +64,11 @@ export default {
     res.render(Path.resolve(__dirname, '../views/user/register'), {
       showPasswordField,
       csrfToken: req.csrfToken(),
+      // #17b: auth-surface system messages for the login/register pages,
+      // plus legacy messages; emitted server-side (classic page).
+      systemMessages:
+        (await SystemMessageManager.promises.getMessagesForSurface('auth')) ||
+        [],
     })
   },
 
