@@ -2,7 +2,7 @@
 // test users (blueprint.yaml) all share one password:
 //   alice  groups Admins, Staff
 //   bob    group Staff
-//   carol  group Admins
+//   carol  group Admins, the only one whose email OIDC sends as verified
 //   dave   no groups
 //   eve    eve@other.test, frank  frank@sub.ayakaleaf.test
 import { postWithCsrf } from './request'
@@ -124,6 +124,7 @@ export function resetAuthentikUsers() {
   setAuthentikEmail('carol', idpEmail('carol'))
   setAuthentikAttributes('alice', {})
   setAuthentikAttributes('bob', {})
+  setAuthentikAttributes('carol', { email_verified: true })
 }
 
 // Whether the logged in user may open the admin pages.

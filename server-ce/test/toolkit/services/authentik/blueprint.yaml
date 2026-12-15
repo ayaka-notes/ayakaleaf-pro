@@ -32,7 +32,8 @@ entries:
       password: !Env E2E_TEST_USER_PASSWORD
       groups: [!KeyOf group-staff]
   # carol: issue #96 scenario, an admin that already exists locally in
-  # ayakaleaf (created via /launchpad) with the same email
+  # ayakaleaf (created via /launchpad) with the same email, which the IdP
+  # vouches for, so that OIDC links her account
   - model: authentik_core.user
     identifiers: { username: carol }
     attrs:
@@ -40,6 +41,7 @@ entries:
       email: carol@ayakaleaf.test
       password: !Env E2E_TEST_USER_PASSWORD
       groups: [!KeyOf group-admins]
+      attributes: { email_verified: true }
   # dave: in no groups at all (empty `groups` array)
   - model: authentik_core.user
     identifiers: { username: dave }
@@ -78,6 +80,23 @@ entries:
       key_data: !File /certs/idp.key
 
   # ---------- OIDC ----------
+  # The managed email mapping sends email_verified false since authentik
+  # 2025.10. This one sends the user's email_verified attribute instead,
+  # false when unset and left out when null, plus an xms_edov attribute as
+  # Microsoft Entra sends it, in the ID token as well.
+  - model: authentik_providers_oauth2.scopemapping
+    id: oidc-email-mapping
+    identifiers: { name: ayakaleaf OIDC email }
+    attrs:
+      scope_name: email
+      expression: |
+        claims = {"email": request.user.email}
+        verified = request.user.attributes.get("email_verified", False)
+        if verified is not None:
+            claims["email_verified"] = verified
+        if "xms_edov" in request.user.attributes:
+            claims["xms_edov"] = request.user.attributes["xms_edov"]
+        return claims
   - model: authentik_providers_oauth2.oauth2provider
     id: oidc-provider
     identifiers: { name: ayakaleaf-oidc }
@@ -103,7 +122,7 @@ entries:
           redirect_uri_type: logout
       property_mappings:
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
-        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !KeyOf oidc-email-mapping
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
   - model: authentik_core.application
     identifiers: { slug: ayakaleaf-oidc }
