@@ -312,10 +312,12 @@
 }
 
 @include theme('default') {
+  // NOTE: .website-redesign lives on <body>, an ancestor of these roots, so
+  // requiring it as a descendant here would never match.
   #project-list-root,
   #library-root {
     .website-redesign-navbar,
-    .website-redesign .navbar-default {
+    .navbar-default {
       @include navbar-dark;
     }
   }

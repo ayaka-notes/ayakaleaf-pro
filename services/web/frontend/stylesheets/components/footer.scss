@@ -72,8 +72,10 @@ $footer-width-delta: 320px;
       @include cookie-banner-dark;
     }
 
+    // .website-redesign is on <body> alongside data-theme, so it cannot be
+    // required as a separate descendant here.
     .website-redesign-fat-footer,
-    .website-redesign .fat-footer {
+    .fat-footer {
       @include footer-dark;
       @include socials-dark;
     }
@@ -139,8 +141,9 @@ footer.site-footer {
   --link-text-decoration: none;
   --link-hover-text-decoration: underline;
 
-  background-color: var(--bg-light-primary);
-  border-top: 1px solid var(--border-primary-dark);
+  background-color: var(--bg-primary-themed);
+  border-top: 1px solid var(--border-divider-themed);
+  color: var(--content-secondary-themed);
 
   @include body-sm;
 

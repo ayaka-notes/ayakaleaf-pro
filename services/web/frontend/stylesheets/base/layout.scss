@@ -29,7 +29,10 @@ body {
 }
 
 .content-alt {
-  background-color: $bg-light-secondary;
+  // Follow the active overall theme instead of pinning legacy pages to the
+  // light palette (this backs the project-list welcome page).
+  background-color: var(--bg-secondary-themed);
+  color: var(--content-primary-themed);
 }
 
 // Page header/separator
