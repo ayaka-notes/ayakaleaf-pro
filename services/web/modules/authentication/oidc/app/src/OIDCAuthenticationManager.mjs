@@ -5,11 +5,27 @@ import UserGetter from '../../../../../app/src/Features/User/UserGetter.mjs'
 import ThirdPartyIdentityManager from '../../../../../app/src/Features/User/ThirdPartyIdentityManager.mjs'
 import { ParallelLoginError } from '../../../../../app/src/Features/Authentication/AuthenticationErrors.mjs'
 import { User } from '../../../../../app/src/models/User.mjs'
+import Errors from '../../../../../app/src/Features/Errors/Errors.js'
 import {
   accountBeforeLogin,
   logLoginChanges,
   logLoginEntry,
 } from '../../../auditLog.mjs'
+
+// OIDC's email_verified, a string in Amazon Cognito's userinfo, or Microsoft
+// Entra's xms_edov, true or "1", which Entra sends in the ID token only. Claims
+// vouch only for the email next to them, in userinfo or in the ID token.
+function emailVerifiedByIdP(profile) {
+  const email = profile.emails[0].value
+  return [profile._json, profile.idTokenClaims].some(
+    claims =>
+      claims?.email === email &&
+      (claims.email_verified === true ||
+        claims.email_verified === 'true' ||
+        claims.xms_edov === true ||
+        claims.xms_edov === '1')
+  )
+}
 
 const OIDCAuthenticationManager = {
   async findOrCreateUser(profile, auditLog) {
@@ -48,6 +64,12 @@ const OIDCAuthenticationManager = {
 // If an account from the specified provider is already linked to this user, unlink it, and link the OIDC account to this user.
 // (Is it safe? Concider: If an account from the specified provider is already linked to this user, throw an error)
       user = await User.findOne({ 'email': email }).exec()
+      // An existing account is linked only if the IdP vouches for the email,
+      // else anyone the IdP gives that email could take it over; its owner
+      // logs in another way and links it from the settings page instead
+      if (user && !emailVerifiedByIdP(profile)) {
+        throw new Errors.UnconfirmedEmailError()
+      }
       if (!user) {
         const allowedDomains = Settings.oidc.allowedOIDCEmailDomains
         if (

@@ -6,6 +6,7 @@ import {
   isSiteAdmin,
   requestPasswordReset,
   resetAuthentikUsers,
+  setAuthentikAttributes,
   setAuthentikEmail,
   setAuthentikGroup,
   setAuthentikName,
@@ -276,9 +277,76 @@ describe('linking OIDC to an account', function () {
     isSiteAdmin().should('equal', true)
   })
 
+  // An existing account is linked only when the IdP vouches for the email,
+  // else whoever the IdP gives that email could take the account over
+  function expectNotLinked() {
+    ssoLogin('/oidc/login', 'carol', '/oidc/login/callback')
+    cy.contains(
+      'This email is already registered. Please log in to your account another way and link your account to the new provider via your account settings.'
+    )
+    login(idpEmail('carol'), carolPassword)
+    cy.visit('/user/settings')
+    cy.get('a[href="/oidc/login?intent=link"]').should('exist')
+  }
+
+  it('does not link the account when the IdP sends email_verified false', function () {
+    login(idpEmail('carol'), carolPassword)
+    unlink()
+    setAuthentikAttributes('carol', { email_verified: false })
+    expectNotLinked()
+  })
+
+  it('does not link the account when the IdP sends no email_verified', function () {
+    login(idpEmail('carol'), carolPassword)
+    unlink()
+    setAuthentikAttributes('carol', { email_verified: null })
+    expectNotLinked()
+  })
+
+  it('links an unverified email from the settings page', function () {
+    login(idpEmail('carol'), carolPassword)
+    unlink()
+    setAuthentikAttributes('carol', { email_verified: false })
+    cy.visit('/user/settings')
+    cy.get('a[href="/oidc/login?intent=link"]').click()
+    authentikLogin('carol')
+    cy.url({ timeout: 30_000 }).should('contain', '/user/settings')
+    // Linked by its OIDC id now, which needs no verified email
+    oidcLogin('carol')
+    currentUser().its('email').should('equal', idpEmail('carol'))
+  })
+
+  // Amazon Cognito's userinfo sends it as a string
+  it('links the account when the IdP sends email_verified "true"', function () {
+    login(idpEmail('carol'), carolPassword)
+    unlink()
+    setAuthentikAttributes('carol', { email_verified: 'true' })
+    oidcLogin('carol')
+    currentUser().its('email').should('equal', idpEmail('carol'))
+  })
+
+  // Microsoft Entra sends no email_verified, only xms_edov
+  it('links the account when the IdP sends xms_edov true', function () {
+    login(idpEmail('carol'), carolPassword)
+    unlink()
+    setAuthentikAttributes('carol', { xms_edov: true })
+    oidcLogin('carol')
+    currentUser().its('email').should('equal', idpEmail('carol'))
+  })
+
+  // Documented as a boolean, but Entra sends "1" for personal accounts
+  it('links the account when the IdP sends xms_edov "1"', function () {
+    login(idpEmail('carol'), carolPassword)
+    unlink()
+    setAuthentikAttributes('carol', { xms_edov: '1' })
+    oidcLogin('carol')
+    currentUser().its('email').should('equal', idpEmail('carol'))
+  })
+
   // Also when a case fails, so later logins of carol are not affected
   after(function () {
     setAuthentikEmail('carol', idpEmail('carol'))
+    setAuthentikAttributes('carol', { email_verified: true })
   })
 })
 
