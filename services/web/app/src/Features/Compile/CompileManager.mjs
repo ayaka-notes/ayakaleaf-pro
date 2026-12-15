@@ -5,6 +5,7 @@ import ProjectGetter from '../Project/ProjectGetter.mjs'
 import ProjectRootDocManager from '../Project/ProjectRootDocManager.mjs'
 import UserGetter from '../User/UserGetter.mjs'
 import ClsiManager from './ClsiManager.mjs'
+import resolveCompileImageName from '../../util/compileImageName.mjs'
 import Metrics from '@overleaf/metrics'
 import { RateLimiter } from '../../infrastructure/RateLimiter.mjs'
 import { callbackify, callbackifyMultiResult } from '@overleaf/promise-utils'
@@ -216,7 +217,9 @@ async function syncTeX(
     fromV1TemplateId: 1,
   })
   const limits = await _getProjectCompileLimits(project)
-  const { imageName } = project
+  // see resolveCompileImageName: a stale stored image falls back to the
+  // deployment default (TEX_LIVE_DOCKER_IMAGE) instead of failing on clsi
+  const imageName = resolveCompileImageName(project.imageName)
   return await ClsiManager.promises.syncTeX(projectId, userId, {
     direction,
     limits,

@@ -202,6 +202,10 @@ describe('ClsiManager', function () {
         { imageName: 'mock-image-name', hasCheckpointing: true },
         { imageName: 'mock-image-name-no-checkpointing' },
       ],
+      // deployment default (TEX_LIVE_DOCKER_IMAGE); use an image without
+      // checkpointing so the "project has no image" checkpointing test below
+      // keeps expecting enableCheckpoint: false after the fallback kicks in
+      currentImageName: 'quay.io/sharelatex/mock-image-name-no-checkpointing',
     }
     ctx.ClsiCacheHandler = {
       clearCache: sinon.stub().resolves(),
@@ -1261,6 +1265,35 @@ describe('ClsiManager', function () {
           sinon.match({
             json: {
               compile: { options: { enableCheckpoint: true } },
+            },
+          })
+        )
+      })
+    })
+
+    describe('with a stored image that the deployment no longer offers', function () {
+      it('should fall back to the deployment default image', async function (ctx) {
+        // e.g. the operator rotated ALL_TEX_LIVE_DOCKER_IMAGES / TEX_LIVE_DOCKER_IMAGE
+        ctx.project.imageName = 'quay.io/sharelatex/texlive-full:2023.1'
+        await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          {
+            timeout: 100,
+            compileGroup: 'standard',
+          }
+        )
+
+        expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledWith(
+          sinon.match.any,
+          sinon.match({
+            json: {
+              compile: {
+                options: {
+                  imageName: ctx.Settings.currentImageName,
+                },
+              },
             },
           })
         )
