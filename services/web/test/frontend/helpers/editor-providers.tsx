@@ -29,6 +29,7 @@ import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 import {
   EditorPropertiesContext,
   EditorPropertiesContextValue,
+  type EditorMode,
 } from '@/features/ide-react/context/editor-properties-context'
 import {
   type IdeLayout,
@@ -659,7 +660,24 @@ export function makeEditorPropertiesProvider(
       wantTrackChanges: initialWantTrackChanges,
     } = initialValues
 
-    const [showVisual, setShowVisual] = useState(initialShowVisual || false)
+    const [editorMode, setEditorMode] = useState<EditorMode>(
+      initialShowVisual ? 'visual' : 'code'
+    )
+    const [lastEditableMode, setLastEditableMode] = useState<'visual' | 'code'>(
+      initialShowVisual ? 'visual' : 'code'
+    )
+    useEffect(() => {
+      if (editorMode !== 'html') setLastEditableMode(editorMode)
+    }, [editorMode])
+    const showVisual = editorMode === 'visual'
+    const setShowVisual: EditorPropertiesContextValue['setShowVisual'] =
+      value => {
+        setEditorMode(prev => {
+          const visual =
+            typeof value === 'function' ? value(prev === 'visual') : value
+          return visual ? 'visual' : 'code'
+        })
+      }
     const [showSymbolPalette, setShowSymbolPalette] = useState(
       initialShowSymbolPalette || false
     )
@@ -676,6 +694,10 @@ export function makeEditorPropertiesProvider(
     const [errorState, setErrorState] = useState(false)
 
     const value = {
+      editorMode,
+      setEditorMode,
+      editorModeForFile: () => editorMode,
+      lastEditableMode,
       showVisual,
       setShowVisual,
       showVisualForFile: () => showVisual,

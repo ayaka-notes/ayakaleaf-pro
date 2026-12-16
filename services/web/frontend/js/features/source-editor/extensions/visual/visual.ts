@@ -130,7 +130,7 @@ export const showContentWhenParsed = [
         },
         restoreScrollPosition()
       )
-      view.focus()
+      if (!view.scrollDOM.inert) view.focus()
     }
 
     // already parsed

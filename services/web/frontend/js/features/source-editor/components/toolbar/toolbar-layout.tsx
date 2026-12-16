@@ -7,6 +7,8 @@ import { isMac } from '@/shared/utils/os'
 import { useCodeMirrorStateContext } from '@/features/source-editor/components/codemirror-context'
 import { useProjectContext } from '@/shared/context/project-context'
 import EditorSwitch from '@/features/source-editor/components/editor-switch'
+import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
+import { isHtmlEditorAvailable } from '../../utils/visual-editor'
 import ReviewModeSwitcher from '@/features/review-panel/components/review-mode-switcher'
 import { ToggleSearchButton } from './toggle-search-button'
 import SwitchToPDFButton from '../switch-to-pdf-button'
@@ -27,6 +29,7 @@ type ToolbarLayoutLeftProps = {
 }
 
 type ToolbarLayoutRightProps = {
+  isHtmlMode?: boolean
   canSearchInFile?: boolean
   canUseWritefull?: boolean
   children?: ReactNode
@@ -75,19 +78,23 @@ function Left({ children, canEdit, showActions }: ToolbarLayoutLeftProps) {
 }
 
 function Right({
+  isHtmlMode,
   canSearchInFile,
   canUseWritefull = true,
   children,
 }: ToolbarLayoutRightProps) {
   const state = useCodeMirrorStateContext()
   const visualPreviewEnabled = useFeatureFlag('visual-preview')
+  const { openDocName } = useEditorOpenDocContext()
+  const htmlAvailable =
+    openDocName != null && isHtmlEditorAvailable(openDocName)
   const isToolbarMigration = useFeatureFlag('writefull-toolbar-migration')
   const { features } = useProjectContext()
   const networkIsStalled = useIsNetworkStalled()
   return (
     <div className="ol-toolbar-layout-right">
       {networkIsStalled && <DownloadFileButton />}
-      {!visualPreviewEnabled && <EditorSwitch />}
+      {(!visualPreviewEnabled || htmlAvailable) && <EditorSwitch />}
       {/* trackChangesVisible controls provider/UI availability; trackChanges
           (checked inside the switcher) controls the actual feature entitlement.
           Users with trackChangesVisible:true but trackChanges:false see the
@@ -95,7 +102,7 @@ function Right({
       {isToolbarMigration &&
         canUseWritefull !== false &&
         features.trackChangesVisible && <ReviewModeSwitcher />}
-      {!isToolbarMigration && (
+      {!isToolbarMigration && !isHtmlMode && (
         <div
           style={{
             display: 'flex',
@@ -109,14 +116,16 @@ function Right({
           )}
         </div>
       )}
-      <div
-        style={{
-          display: 'flex',
-          visibility: canSearchInFile ? 'visible' : 'hidden',
-        }}
-      >
-        <ToggleSearchButton state={state} />
-      </div>
+      {!isHtmlMode && (
+        <div
+          style={{
+            display: 'flex',
+            visibility: canSearchInFile ? 'visible' : 'hidden',
+          }}
+        >
+          <ToggleSearchButton state={state} />
+        </div>
+      )}
       <SwitchToPDFButton />
       {children}
     </div>

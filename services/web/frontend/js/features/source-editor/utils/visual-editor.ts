@@ -12,6 +12,10 @@ const cmVisualEditorProviders: Array<{
   }
 }> = importOverleafModules('sourceEditorVisualExtensions')
 
+export function isHtmlEditorAvailable(filename: string): boolean {
+  return isValidTeXFile(filename)
+}
+
 /**
  * Find the visual editor provider (if any) that claims a file, so that
  * per-file-type metadata such as the storage key id and default mode can be

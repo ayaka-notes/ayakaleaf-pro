@@ -6,7 +6,6 @@ import {
   SetStateAction,
   useCallback,
   useContext,
-  useEffect,
   useState,
 } from 'react'
 import customLocalStorage from '@/infrastructure/local-storage'
@@ -17,10 +16,16 @@ import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-ope
 import {
   getVisualEditorDefault,
   getVisualEditorStorageKey,
+  isHtmlEditorAvailable,
 } from '@/features/source-editor/utils/visual-editor'
 
-// Context value type
+export type EditorMode = 'code' | 'visual' | 'html'
+
 export type EditorPropertiesContextValue = {
+  editorMode: EditorMode
+  setEditorMode: Dispatch<SetStateAction<EditorMode>>
+  editorModeForFile: (filename: string) => EditorMode
+  lastEditableMode: 'code' | 'visual'
   showVisual: boolean
   setShowVisual: Dispatch<SetStateAction<boolean>>
   showVisualForFile: (filename: string) => boolean
@@ -47,6 +52,10 @@ function migrateTexVisualMode(): boolean {
   const editorModeVal = customLocalStorage.getItem(editorModeKey)
 
   if (editorModeVal) {
+    customLocalStorage.setItem(
+      'editor.lastUsedMode',
+      editorModeVal === 'rich-text' ? 'visual' : 'code'
+    )
     customLocalStorage.removeItem(editorModeKey)
     return editorModeVal === 'rich-text'
   }
@@ -54,16 +63,34 @@ function migrateTexVisualMode(): boolean {
   return false
 }
 
-export function showVisualForFile(filename: string): boolean {
+export function editorModeForFile(filename: string): EditorMode {
   const key = getVisualEditorStorageKey(filename)
   const stored = customLocalStorage.getItem(key)
+  if (stored === 'html' && isHtmlEditorAvailable(filename)) {
+    return 'html'
+  }
   if (stored !== null) {
-    return stored === 'visual'
+    return stored === 'visual' ? 'visual' : 'code'
   }
-  if (key === 'editor.lastUsedMode') {
-    return migrateTexVisualMode()
-  }
-  return getVisualEditorDefault(filename)
+  const visual =
+    key === 'editor.lastUsedMode'
+      ? migrateTexVisualMode()
+      : getVisualEditorDefault(filename)
+  return visual ? 'visual' : 'code'
+}
+
+export function showVisualForFile(filename: string): boolean {
+  return editorModeForFile(filename) === 'visual'
+}
+
+function modeForDocument(
+  filename: string | null | undefined,
+  previous: 'code' | 'visual' = 'visual'
+) {
+  const editorMode = filename == null ? 'code' : editorModeForFile(filename)
+  const lastEditableMode =
+    filename == null || editorMode === 'html' ? previous : editorMode
+  return { filename, editorMode, lastEditableMode }
 }
 
 export const EditorPropertiesProvider: FC<PropsWithChildren> = ({
@@ -71,31 +98,51 @@ export const EditorPropertiesProvider: FC<PropsWithChildren> = ({
 }) => {
   const { openDocName } = useEditorOpenDocContext()
 
-  const [showVisual, setShowVisualState] = useState(() =>
-    openDocName != null ? showVisualForFile(openDocName) : false
-  )
+  const [mode, setMode] = useState(() => modeForDocument(openDocName))
+  const { editorMode, lastEditableMode } = mode
+  // Select the mode before the new document's CodeMirror effects run.
+  if (mode.filename !== openDocName) {
+    setMode(modeForDocument(openDocName, lastEditableMode))
+  }
 
-  useEffect(() => {
-    setShowVisualState(
-      openDocName != null ? showVisualForFile(openDocName) : false
-    )
-  }, [openDocName])
-
-  const setShowVisual: Dispatch<SetStateAction<boolean>> = useCallback(
+  const setEditorMode: Dispatch<SetStateAction<EditorMode>> = useCallback(
     value => {
-      setShowVisualState(prev => {
-        const actual = typeof value === 'function' ? value(prev) : value
+      setMode(prev => {
+        const requested =
+          typeof value === 'function' ? value(prev.editorMode) : value
+        const next =
+          requested === 'html' &&
+          (openDocName == null || !isHtmlEditorAvailable(openDocName))
+            ? 'code'
+            : requested
         if (openDocName != null) {
-          const key = getVisualEditorStorageKey(openDocName)
-          customLocalStorage.setItem(key, actual ? 'visual' : 'code')
+          customLocalStorage.setItem(
+            getVisualEditorStorageKey(openDocName),
+            next
+          )
         }
-        return actual
+        return {
+          filename: openDocName,
+          editorMode: next,
+          lastEditableMode: next === 'html' ? prev.lastEditableMode : next,
+        }
       })
     },
     [openDocName]
   )
 
-  // Sync the showVisual state with the exposed store
+  const showVisual = editorMode === 'visual'
+  const setShowVisual: Dispatch<SetStateAction<boolean>> = useCallback(
+    value =>
+      setEditorMode(prev => {
+        const visual =
+          typeof value === 'function' ? value(prev === 'visual') : value
+        return visual ? 'visual' : 'code'
+      }),
+    [setEditorMode]
+  )
+
+  useUnstableStoreSync('editor.editorMode', editorMode)
   useUnstableStoreSync('editor.showVisual', showVisual)
 
   const [showSymbolPalette, setShowSymbolPalette] = useState(false)
@@ -114,6 +161,10 @@ export const EditorPropertiesProvider: FC<PropsWithChildren> = ({
   const [errorState, setErrorState] = useState(false)
 
   const value = {
+    editorMode,
+    setEditorMode,
+    editorModeForFile,
+    lastEditableMode,
     showVisual,
     setShowVisual,
     showVisualForFile,

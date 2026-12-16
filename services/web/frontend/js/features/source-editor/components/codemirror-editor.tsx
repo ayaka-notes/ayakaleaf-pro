@@ -21,7 +21,12 @@ import {
   CodeMirrorViewContext,
 } from './codemirror-context'
 import MathPreviewTooltip from './math-preview-tooltip'
-import { getVisualEditorComponent } from '../utils/visual-editor'
+import {
+  getVisualEditorComponent,
+  isHtmlEditorAvailable,
+} from '../utils/visual-editor'
+import { HtmlEditorView } from '../html-view/html-editor-view'
+import { preventTranslationInjection } from '../extensions/prevent-translation-injection'
 import EditorContextMenu from './editor-context-menu'
 import { useToolbarMenuBarEditorCommands } from '@/features/source-editor/hooks/use-toolbar-menu-editor-commands'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -40,13 +45,13 @@ const sourceEditorComponents = importOverleafModules(
 function CodeMirrorEditor() {
   // create the initial state
   const [state, setState] = useState(() => {
-    return EditorState.create()
+    return EditorState.create({ extensions: preventTranslationInjection() })
   })
 
   const isMounted = useIsMounted()
   const editContextEnabled = useFeatureFlag('edit-context')
   const { openDocName } = useEditorOpenDocContext()
-  const { showVisual } = useEditorPropertiesContext()
+  const { showVisual, editorMode } = useEditorPropertiesContext()
 
   const VisualEditor =
     showVisual && openDocName != null
@@ -79,6 +84,12 @@ function CodeMirrorEditor() {
         <CodeMirrorEditorComponents
           hidden={VisualEditor != null}
           VisualEditor={VisualEditor}
+          isHtmlMode={
+            editorMode === 'html' &&
+            openDocName != null &&
+            isHtmlEditorAvailable(openDocName) &&
+            !VisualEditor
+          }
         />
       </CodeMirrorViewContext.Provider>
     </CodeMirrorStateContext.Provider>
@@ -87,11 +98,13 @@ function CodeMirrorEditor() {
 
 type CodeMirrorEditorComponentsProps = {
   hidden: boolean
+  isHtmlMode: boolean
   VisualEditor: ElementType | null
 }
 
 function CodeMirrorEditorComponents({
   hidden = false,
+  isHtmlMode,
   VisualEditor,
 }: CodeMirrorEditorComponentsProps) {
   useToolbarMenuBarEditorCommands()
@@ -102,16 +115,20 @@ function CodeMirrorEditorComponents({
   return (
     <ReviewPanelProviders>
       <CodemirrorOutline />
-      <CodeMirrorView hidden={hidden} />
+      <div className="ol-cm-view-stack" hidden={hidden}>
+        <CodeMirrorView hidden={hidden} isHtmlMode={isHtmlMode} />
+        {isHtmlMode && <HtmlEditorView />}
+      </div>
       <FigureModal />
-      <CodeMirrorSearch />
-      <CodeMirrorToolbar />
-      <CodeMirrorCommandTooltip />
+      {!isHtmlMode && <CodeMirrorSearch />}
+      <CodeMirrorToolbar isHtmlMode={isHtmlMode} />
+      {!isHtmlMode && <CodeMirrorCommandTooltip />}
 
-      <MathPreviewTooltip />
-      <EditorContextMenu />
+      {!isHtmlMode && <MathPreviewTooltip />}
+      {!isHtmlMode && <EditorContextMenu />}
       <DeepLink />
-      {features.trackChangesVisible &&
+      {!isHtmlMode &&
+        features.trackChangesVisible &&
         (writefullToolbarMigrationEnabled ? (
           <>
             <AddCommentCommand />

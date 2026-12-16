@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { EditorState } from '@codemirror/state'
 import useEventListener from '../../../shared/hooks/use-event-listener'
 import { createExtensions } from '../extensions'
@@ -66,7 +66,7 @@ import { isCmVisualEditorAvailable } from '../utils/visual-editor'
 import { setEditorTabs } from '../extensions/tabs-listener'
 import { setReviewTooltip } from '../extensions/review-tooltip'
 
-function useCodeMirrorScope(view: EditorView) {
+function useCodeMirrorScope(view: EditorView, isHtmlMode = false) {
   const { fileTreeData } = useFileTreeData()
 
   const permissions: Permissions = usePermissionsContext()
@@ -233,15 +233,15 @@ function useCodeMirrorScope(view: EditorView) {
     const listener: EventListener = event => {
       const { isNewDoc } = (event as CustomEvent<{ isNewDoc: boolean }>).detail
 
-      if (!isNewDoc) {
+      if (!isNewDoc && !isHtmlMode) {
         window.setTimeout(() => {
-          view.focus()
+          if (!view.scrollDOM.inert) view.focus()
         }, 0)
       }
     }
     window.addEventListener('doc:after-opened', listener)
     return () => window.removeEventListener('doc:after-opened', listener)
-  }, [view])
+  }, [view, isHtmlMode])
 
   // set the project metadata, mostly for use in autocomplete
   // TODO: read this data from the scope?
@@ -286,7 +286,9 @@ function useCodeMirrorScope(view: EditorView) {
     }
   }, [view, fileTreeData])
 
-  const editableRef = useRef(permissions.write || permissions.trackedWrite)
+  const editable =
+    !isHtmlMode && (permissions.write || permissions.trackedWrite)
+  const editableRef = useRef(editable)
 
   const { previewByPath, dirname } = useFileTreePathContext()
 
@@ -294,6 +296,16 @@ function useCodeMirrorScope(view: EditorView) {
     visual && !!openDocName && isCmVisualEditorAvailable(openDocName)
 
   const showVisualRef = useRef(showVisual)
+
+  useLayoutEffect(() => {
+    showVisualRef.current = showVisual
+    editableRef.current = editable
+    if (isHtmlMode && view.hasFocus) view.contentDOM.blur()
+    view.scrollDOM.inert = isHtmlMode
+    view.scrollDOM.hidden = isHtmlMode
+    if (isHtmlMode) view.scrollDOM.setAttribute('aria-hidden', 'true')
+    else view.scrollDOM.removeAttribute('aria-hidden')
+  }, [view, isHtmlMode, showVisual, editable])
 
   const previewByPathRef = useRef(previewByPath)
 
@@ -393,7 +405,7 @@ function useCodeMirrorScope(view: EditorView) {
       if (!showVisualRef.current) {
         window.setTimeout(() => {
           view.dispatch(restoreScrollPosition())
-          view.focus()
+          if (!view.scrollDOM.inert) view.focus()
         })
       }
     }
@@ -419,8 +431,7 @@ function useCodeMirrorScope(view: EditorView) {
   }, [view, openDocName])
 
   useEffect(() => {
-    showVisualRef.current = showVisual
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       view.dispatch(setVisual(showVisual))
       view.dispatch({
         effects: EditorView.scrollIntoView(view.state.selection.main.head),
@@ -428,6 +439,7 @@ function useCodeMirrorScope(view: EditorView) {
       // clear performance measures and marks when switching between Source and Rich Text
       window.dispatchEvent(new Event('editor:visual-switch'))
     })
+    return () => window.clearTimeout(timer)
   }, [view, showVisual])
 
   useEffect(() => {
@@ -441,11 +453,11 @@ function useCodeMirrorScope(view: EditorView) {
   }, [view, previewByPath, dirname, currentDocument])
 
   useEffect(() => {
-    editableRef.current = permissions.write || permissions.trackedWrite
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       view.dispatch(setEditable(editableRef.current)) // the editor needs to be locked when there's a problem saving data
     })
-  }, [view, permissions.write, permissions.trackedWrite])
+    return () => window.clearTimeout(timer)
+  }, [view, editable])
 
   useEffect(() => {
     phrasesRef.current = phrases
@@ -533,6 +545,7 @@ function useCodeMirrorScope(view: EditorView) {
     useCallback(
       (event: CustomEvent<GotoLineOptions>) => {
         const options = event.detail
+        if (isHtmlMode) return
         setCursorLineAndScroll(
           view,
           options.gotoLine,
@@ -543,7 +556,7 @@ function useCodeMirrorScope(view: EditorView) {
           emitSyncToPdf()
         }
       },
-      [emitSyncToPdf, view]
+      [emitSyncToPdf, view, isHtmlMode]
     )
   )
 
@@ -552,9 +565,10 @@ function useCodeMirrorScope(view: EditorView) {
     'editor:gotoOffset',
     useCallback(
       (event: CustomEvent<GotoOffsetOptions>) => {
-        setCursorPositionAndScroll(view, event.detail.gotoOffset)
+        if (!isHtmlMode)
+          setCursorPositionAndScroll(view, event.detail.gotoOffset)
       },
-      [view]
+      [view, isHtmlMode]
     )
   )
 
@@ -610,8 +624,8 @@ function useCodeMirrorScope(view: EditorView) {
   useEventListener(
     'editor:focus',
     useCallback(() => {
-      view.focus()
-    }, [view])
+      if (!isHtmlMode) view.focus()
+    }, [view, isHtmlMode])
   )
 }
 

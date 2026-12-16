@@ -39,7 +39,11 @@ const sourceEditorToolbarComponents = importOverleafModules(
   'sourceEditorToolbarComponents'
 ) as { import: { default: ElementType }; path: string }[]
 
-export const CodeMirrorToolbar = () => {
+export const CodeMirrorToolbar = ({
+  isHtmlMode = false,
+}: {
+  isHtmlMode?: boolean
+}) => {
   const view = useCodeMirrorViewContext()
   const panel = getPanel(view, createToolbarPanel)
 
@@ -47,10 +51,10 @@ export const CodeMirrorToolbar = () => {
     return null
   }
 
-  return createPortal(<Toolbar />, panel.dom)
+  return createPortal(<Toolbar isHtmlMode={isHtmlMode} />, panel.dom)
 }
 
-const Toolbar = memo(function Toolbar() {
+const Toolbar = memo(function Toolbar({ isHtmlMode }: { isHtmlMode: boolean }) {
   const { t } = useTranslation()
   const state = useCodeMirrorStateContext()
   const view = useCodeMirrorViewContext()
@@ -78,12 +82,11 @@ const Toolbar = memo(function Toolbar() {
 
   const buildOverflow = useCallback(
     (element: Element) => {
+      if (isHtmlMode) return
       debugConsole.log('recalculating toolbar overflow')
 
       setOverflowOpen(false)
-      setOverflowed(true)
-
-      overflowedItemsRef.current = new Set()
+      const items = new Set<string>()
 
       const buttonGroups = [
         ...element.querySelectorAll<HTMLDivElement>('[data-overflow]'),
@@ -100,13 +103,16 @@ const Toolbar = memo(function Toolbar() {
           break
         }
         // add this item to the overflow
-        overflowedItemsRef.current.add(buttonGroup.dataset.overflow!)
+        items.add(buttonGroup.dataset.overflow!)
         buttonGroup.classList.add('overflow-hidden')
       }
 
-      setOverflowed(overflowedItemsRef.current.size > 0)
+      if (Boolean(overflowedItemsRef.current.size) !== Boolean(items.size)) {
+        setOverflowed(items.size > 0)
+      }
+      overflowedItemsRef.current = items
     },
-    [setOverflowOpen]
+    [isHtmlMode, setOverflowOpen]
   )
 
   // calculate overflow when the container resizes
@@ -131,7 +137,7 @@ const Toolbar = memo(function Toolbar() {
         observerRef.current = null
       }
 
-      if (!('MutationObserver' in window)) {
+      if (isHtmlMode || !('MutationObserver' in window)) {
         return
       }
 
@@ -145,7 +151,7 @@ const Toolbar = memo(function Toolbar() {
         observerRef.current.observe(node, { childList: true, subtree: true })
       }
     },
-    [buildOverflow, elementRef, resizeRef]
+    [isHtmlMode, buildOverflow, elementRef, resizeRef]
   )
 
   // calculate overflow when active element changes to/from inside a table
@@ -158,10 +164,11 @@ const Toolbar = memo(function Toolbar() {
     }
   }, [buildOverflow, insideTable, resizeRef])
 
-  const showActions = !state.readOnly && !insideTable
+  const canEdit = !isHtmlMode && !state.readOnly
+  const showActions = canEdit && !insideTable
   const tabsVisible = useAreTabsEnabled()
 
-  if (focusMode) {
+  if (focusMode && !isHtmlMode) {
     return null
   }
 
@@ -171,7 +178,8 @@ const Toolbar = memo(function Toolbar() {
         (tabsVisible ? <ReviewPanelHeaderBuffer /> : <ReviewPanelHeader />)}
       <div
         id="ol-cm-toolbar-wrapper"
-        className={classNames('ol-cm-toolbar-wrapper', {
+        translate="no"
+        className={classNames('ol-cm-toolbar-wrapper notranslate', {
           'ol-cm-toolbar-wrapper-indented': showReviewPanelHeader,
           // The border is only needed when the header is flush with the
           // toolbar, which is the case when tabs are disabled and the review
@@ -186,10 +194,15 @@ const Toolbar = memo(function Toolbar() {
           className="ol-cm-toolbar toolbar-editor"
           ref={handleToolbar}
         >
-          <ToolbarLayout.Left
-            canEdit={!state.readOnly}
-            showActions={showActions}
-          >
+          <ToolbarLayout.Left canEdit={canEdit} showActions={showActions}>
+            {isHtmlMode && (
+              <span className="ol-html-toolbar-hint notranslate" translate="no">
+                {t(
+                  'html_view_banner_hint',
+                  'HTML reading view · Double-click a paragraph to edit'
+                )}
+              </span>
+            )}
             {showActions && (
               <ToolbarItems
                 state={state}
@@ -217,17 +230,22 @@ const Toolbar = memo(function Toolbar() {
               </ToolbarOverflow>
             )}
           </div>
-          <ToolbarLayout.Right canSearchInFile={true}>
+          <ToolbarLayout.Right
+            canSearchInFile={!isHtmlMode}
+            canUseWritefull={!isHtmlMode}
+            isHtmlMode={isHtmlMode}
+          >
             <DetacherSynctexControl />
             <DetachCompileButtonWrapper />
           </ToolbarLayout.Right>
         </div>
-        {sourceEditorToolbarComponents.map(
-          ({ import: { default: Component }, path }) => (
-            <Component key={path} />
-          )
-        )}
-        {breadcrumbs && <Breadcrumbs />}
+        {!isHtmlMode &&
+          sourceEditorToolbarComponents.map(
+            ({ import: { default: Component }, path }) => (
+              <Component key={path} />
+            )
+          )}
+        {!isHtmlMode && breadcrumbs && <Breadcrumbs />}
       </div>
     </>
   )
