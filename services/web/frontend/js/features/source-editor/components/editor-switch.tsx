@@ -5,12 +5,14 @@ import { useTranslation } from 'react-i18next'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 import { getFileExtension } from '../utils/file'
-import { isVisualEditorAvailable } from '../utils/visual-editor'
+import {
+  isHtmlEditorAvailable,
+  isVisualEditorAvailable,
+} from '../utils/visual-editor'
 
 function EditorSwitch() {
   const { t } = useTranslation()
-  const { showVisual: visual, setShowVisual: setVisual } =
-    useEditorPropertiesContext()
+  const { editorMode, setEditorMode } = useEditorPropertiesContext()
   const { openDocName } = useEditorOpenDocContext()
   const inputId = useId()
 
@@ -19,23 +21,30 @@ function EditorSwitch() {
     : false
   const extension = getFileExtension(openDocName || '') ?? ''
 
+  const htmlAvailable =
+    openDocName != null && isHtmlEditorAvailable(openDocName)
+
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       const editorType = event.target.value
 
       switch (editorType) {
         case 'cm6':
-          setVisual(false)
+          setEditorMode('code')
           break
 
         case 'rich-text':
-          setVisual(true)
+          setEditorMode('visual')
+          break
+
+        case 'html':
+          setEditorMode('html')
           break
       }
 
       sendMB('editor-switch-change', { editorType, extension })
     },
-    [extension, setVisual]
+    [extension, setEditorMode]
   )
 
   return (
@@ -45,7 +54,9 @@ function EditorSwitch() {
     >
       <form>
         <fieldset className="toggle-switch">
-          <legend className="visually-hidden">Editor mode.</legend>
+          <legend className="visually-hidden">
+            {t('toolbar_code_visual_editor_switch')}
+          </legend>
 
           <input
             type="radio"
@@ -53,16 +64,41 @@ function EditorSwitch() {
             value="cm6"
             id={inputId}
             className="toggle-switch-input"
-            checked={!richTextAvailable || !visual}
+            checked={!richTextAvailable || editorMode === 'code'}
             onChange={handleChange}
           />
           <label htmlFor={inputId} className="toggle-switch-label">
-            <span>{t('code')}</span>
+            <span>{t('code', 'Code')}</span>
           </label>
 
-          <RichTextToggle
-            checked={richTextAvailable && visual}
+          <ModeToggle
+            value="rich-text"
+            label={t('visual', 'Visual')}
+            tooltip={
+              richTextAvailable
+                ? t('toolbar_change_editor_mode')
+                : t('visual_editor_does_not_support_this_file_type')
+            }
+            checked={richTextAvailable && editorMode === 'visual'}
             disabled={!richTextAvailable}
+            handleChange={handleChange}
+          />
+          <ModeToggle
+            value="html"
+            label={t('html', 'HTML')}
+            tooltip={
+              htmlAvailable
+                ? t(
+                    'toolbar_change_editor_mode_html',
+                    'Read as translatable HTML'
+                  )
+                : t(
+                    'html_view_does_not_support_this_file_type',
+                    'HTML reading view is available for LaTeX files only'
+                  )
+            }
+            checked={htmlAvailable && editorMode === 'html'}
+            disabled={!htmlAvailable}
             handleChange={handleChange}
           />
         </fieldset>
@@ -71,12 +107,14 @@ function EditorSwitch() {
   )
 }
 
-const RichTextToggle: FC<{
+const ModeToggle: FC<{
+  value: 'rich-text' | 'html'
+  label: string
+  tooltip: string
   checked: boolean
   disabled: boolean
   handleChange: (event: ChangeEvent<HTMLInputElement>) => void
-}> = ({ checked, disabled, handleChange }) => {
-  const { t } = useTranslation()
+}> = ({ value, label, tooltip, checked, disabled, handleChange }) => {
   const inputId = useId()
 
   const toggle = (
@@ -84,7 +122,7 @@ const RichTextToggle: FC<{
       <input
         type="radio"
         name="editor"
-        value="rich-text"
+        value={value}
         id={inputId}
         className="toggle-switch-input"
         checked={checked}
@@ -92,28 +130,15 @@ const RichTextToggle: FC<{
         disabled={disabled}
       />
       <label htmlFor={inputId} className="toggle-switch-label">
-        <span>{t('visual')}</span>
+        <span>{label}</span>
       </label>
     </span>
   )
 
-  if (disabled) {
-    return (
-      <OLTooltip
-        description={t('visual_editor_does_not_support_this_file_type')}
-        id="rich-text-toggle-tooltip"
-        overlayProps={{ placement: 'bottom' }}
-        tooltipProps={{ className: 'tooltip-wide' }}
-      >
-        {toggle}
-      </OLTooltip>
-    )
-  }
-
   return (
     <OLTooltip
-      id="rich-text-toggle-tooltip"
-      description={t('toolbar_change_editor_mode')}
+      id={`${value}-toggle-tooltip`}
+      description={tooltip}
       overlayProps={{ placement: 'bottom' }}
       tooltipProps={{ className: 'tooltip-wide' }}
     >

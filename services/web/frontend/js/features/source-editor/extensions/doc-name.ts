@@ -1,4 +1,7 @@
-import { StateEffect, StateField } from '@codemirror/state'
+import { Facet, StateEffect, StateField } from '@codemirror/state'
+
+// Identify the document actually installed in CodeMirror during file switches.
+export const editorDocumentId = Facet.define<string>()
 
 export const docName = (docName: string) =>
   StateField.define<string>({

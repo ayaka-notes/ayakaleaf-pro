@@ -24,3 +24,6 @@ export class PdfDestroyLock {
     return task
   }
 }
+
+// PDF.js uses the same worker in the visual and HTML views.
+export const pdfDestroyLock = new PdfDestroyLock()

@@ -99,7 +99,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
   } = useModalsContext()
   const { id: userId } = useUserContext()
   const {
-    showVisual,
+    editorMode,
     opening,
     setOpening,
     errorState,
@@ -202,8 +202,9 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
       return null
     }
 
-    return showVisual ? 'cm6-rich-text' : 'cm6'
-  }, [currentDocument, showVisual])
+    if (editorMode === 'html') return 'cm6-html'
+    return editorMode === 'visual' ? 'cm6-rich-text' : 'cm6'
+  }, [currentDocument, editorMode])
 
   const getCurrentDocValue = useCallback(() => {
     return currentDocument?.getSnapshot() ?? null

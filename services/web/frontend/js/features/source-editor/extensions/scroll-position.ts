@@ -12,6 +12,14 @@ import { debugConsole } from '@/utils/debugging'
 
 const buildStorageKey = (docId: string) => `doc.position.${docId}`
 
+// The visual editor restores its saved position after decorations are ready.
+// An explicit jump from the reading view takes precedence over that position.
+const centerAfterParsing = new WeakSet<EditorView>()
+
+export function centerSelectionAfterParsing(view: EditorView) {
+  centerAfterParsing.add(view)
+}
+
 type LineInfo = {
   first: BlockInfo
   middle: BlockInfo
@@ -73,7 +81,16 @@ export const scrollPosition = (
                 } else if (effect.is(restoreScrollPositionEffect)) {
                   // restore the scroll position
                   window.setTimeout(() => {
-                    view.dispatch(scrollStoredLineToTop(tr.state.doc, docId))
+                    if (centerAfterParsing.delete(view)) {
+                      view.dispatch({
+                        effects: EditorView.scrollIntoView(
+                          view.state.selection.main.head,
+                          { y: 'center' }
+                        ),
+                      })
+                    } else {
+                      view.dispatch(scrollStoredLineToTop(tr.state.doc, docId))
+                    }
                     window.dispatchEvent(
                       new Event('editor:scroll-position-restored')
                     )
@@ -83,6 +100,7 @@ export const scrollPosition = (
             }
           },
           destroy: () => {
+            centerAfterParsing.delete(view)
             scrollHandler.cancel()
             document.removeEventListener(
               'visibilitychange',
@@ -112,7 +130,7 @@ export const scrollPosition = (
                 // switching to the source editor
                 window.setTimeout(() => {
                   update.view.dispatch(restoreScrollPosition())
-                  update.view.focus()
+                  if (!update.view.scrollDOM.inert) update.view.focus()
                 })
               }
             }

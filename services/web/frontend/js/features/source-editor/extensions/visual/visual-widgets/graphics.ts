@@ -5,10 +5,7 @@ import { FigureData } from '../../figure-modal'
 import { debugConsole } from '@/utils/debugging'
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
 import { previewByPathFacet } from '../../file-preview'
-import { PdfDestroyLock } from '../utils/pdf-destroy-lock'
-
-// Module level to synchronize across all GraphicsWidgets
-const pdfDestroyLock = new PdfDestroyLock()
+import { pdfDestroyLock } from '../utils/pdf-destroy-lock'
 
 function schedulePdfDestroy(pdf: PDFDocumentProxy) {
   pdfDestroyLock.schedule(() =>

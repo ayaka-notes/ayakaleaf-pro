@@ -25,6 +25,7 @@ import { spelling } from './spelling'
 import { symbolPalette } from './symbol-palette'
 import { search } from './search'
 import { filterCharacters } from './filter-characters'
+import { preventTranslationInjection } from './prevent-translation-injection'
 import { keybindings } from './keybindings'
 import { bracketMatching, bracketSelection } from './bracket-matching'
 import { verticalOverflow } from './vertical-overflow'
@@ -47,7 +48,7 @@ import { highlightSpecialChars } from './highlight-special-chars'
 import { toolbarPanel } from './toolbar/toolbar-panel'
 import { breadcrumbPanel } from './breadcrumbs-panel'
 import { geometryChangeEvent } from './geometry-change-event'
-import { docName } from './doc-name'
+import { docName, editorDocumentId } from './doc-name'
 import { filePreview } from './file-preview'
 import { docFolder } from './doc-folder'
 import { fileTreeItemDrop } from './file-tree-item-drop'
@@ -67,6 +68,7 @@ const moduleExtensions: Array<(options: Record<string, any>) => Extension> =
   )
 
 export const createExtensions = (options: Record<string, any>): Extension[] => [
+  preventTranslationInjection(),
   lineNumbers(),
   highlightSpecialChars(options.showVisual),
   // The built-in extension that manages the history stack,
@@ -137,6 +139,7 @@ export const createExtensions = (options: Record<string, any>): Extension[] => [
   docName(options.docName),
   filePreview(options.previewByPath),
   docFolder(options.currentDocFolder),
+  editorDocumentId.of(options.currentDoc.currentDoc.doc_id),
 
   // NOTE: `annotations` needs to be before `language`
   annotations(),

@@ -5,9 +5,13 @@ import { useEditorViewContext } from '@/features/ide-react/context/editor-view-c
 
 type CodeMirrorViewProps = {
   hidden: boolean
+  isHtmlMode?: boolean
 }
 
-function CodeMirrorView({ hidden = false }: CodeMirrorViewProps) {
+function CodeMirrorView({
+  hidden = false,
+  isHtmlMode = false,
+}: CodeMirrorViewProps) {
   const view = useCodeMirrorViewContext()
 
   const { setView } = useEditorViewContext()
@@ -35,9 +39,20 @@ function CodeMirrorView({ hidden = false }: CodeMirrorViewProps) {
     setView(view)
   }, [setView, view])
 
-  useCodeMirrorScope(view)
+  useCodeMirrorScope(view, isHtmlMode)
 
-  return <div ref={containerRef} style={{ height: '100%' }} hidden={hidden} />
+  return (
+    <div
+      ref={containerRef}
+      translate="no"
+      className={
+        isHtmlMode
+          ? 'ol-cm-view-html-mode notranslate'
+          : 'ol-cm-view notranslate'
+      }
+      hidden={hidden}
+    />
+  )
 }
 
 export default memo(CodeMirrorView)
