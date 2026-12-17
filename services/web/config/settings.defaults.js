@@ -1197,7 +1197,11 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/oauth2-server/frontend/js/components/git-integration.tsx'
-      )
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/mcp-server/frontend/js/components/mcp-connections-setting.tsx'
+      ),
     ],
     managedGroupSubscriptionEnrollmentNotification: [],
     managedGroupEnrollmentInvite: [],
