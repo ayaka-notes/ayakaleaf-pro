@@ -87,7 +87,7 @@ const GitSyncMergeOverviewModal = ({
         <p>
           {t('project_linked_to')}:&nbsp;
           <a
-            href={`${gitlabUrl}/${projectSyncState.repoFullName}`}
+            href={`${projectSyncState.serverUrl || gitlabUrl}/${projectSyncState.repoFullName}`}
             target="_blank"
             rel="noreferrer noopener"
           >
@@ -145,7 +145,7 @@ const GitSyncMergeOverviewModal = ({
                   <div key={commit.sha}>
                     <span className="small float-end">
                       <a
-                        href={`${gitlabUrl}/${projectSyncState.repoFullName}/-/commit/${commit.sha}`}
+                        href={`${projectSyncState.serverUrl || gitlabUrl}/${projectSyncState.repoFullName}/-/commit/${commit.sha}`}
                         target="_blank"
                         rel="noreferrer noopener"
                       >
@@ -154,7 +154,7 @@ const GitSyncMergeOverviewModal = ({
                     </span>
 
                     <a
-                      href={`${gitlabUrl}/${projectSyncState.repoFullName}/-/commit/${commit.sha}`}
+                      href={`${projectSyncState.serverUrl || gitlabUrl}/${projectSyncState.repoFullName}/-/commit/${commit.sha}`}
                       target="_blank"
                       className="commit-message"
                       rel="noreferrer noopener"

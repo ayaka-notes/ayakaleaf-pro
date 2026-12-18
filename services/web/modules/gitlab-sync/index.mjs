@@ -1,6 +1,7 @@
 import Settings from '@overleaf/settings'
 import Modules from '../../app/src/infrastructure/Modules.mjs'
 import logger from '@overleaf/logger'
+import { deriveEndpoints } from './app/src/Endpoints.mjs'
 
 let GitLabSyncModule = {}
 if (process.env.GITLAB_SYNC_ENABLED?.toLowerCase() === 'true') {
@@ -19,11 +20,15 @@ if (process.env.GITLAB_SYNC_ENABLED?.toLowerCase() === 'true') {
   //
   // GITLAB_SYNC_API_URL overrides the derived endpoint
   const url = (process.env.GITLAB_SYNC_URL || 'https://gitlab.com').replace(/\/+$/, '')
-  const apiUrl = process.env.GITLAB_SYNC_API_URL?.replace(/\/+$/, '') || `${url}/api/v4`
+  const derived = deriveEndpoints(url)
+  const apiUrl = process.env.GITLAB_SYNC_API_URL?.replace(/\/+$/, '') || derived.apiUrl
 
   Settings.gitlabSync = {
     clientID: process.env.GITLAB_SYNC_CLIENT_ID,
     clientSecret: process.env.GITLAB_SYNC_CLIENT_SECRET,
+    // GITLAB_SYNC_OAUTH_LINK_ENABLED=false hides the OAuth "Link"
+    // button (and blocks the OAuth route) for this provider
+    oauthLinkEnabled: process.env.GITLAB_SYNC_OAUTH_LINK_ENABLED?.toLowerCase() !== 'false',
     callbackURL: `${siteUrl}/user/gitlab-sync/oauth2/callback`,
     url,
     apiUrl,
@@ -34,12 +39,14 @@ if (process.env.GITLAB_SYNC_ENABLED?.toLowerCase() === 'true') {
   // GITLAB_TOKEN_CIPHER_PASSWORD)
   const [{ default: GitLabSyncRouter },
          { default: SyncStateManager },
-         { default: TokenManager }
+         { default: TokenManager },
+         { default: UserServersManager }
         ] =
     await Promise.all([
       import('./app/src/GitLabSyncRouter.mjs'),
       import('./app/src/SyncStateManager.mjs'),
       import('./app/src/TokenManager.mjs'),
+      import('./app/src/UserServersManager.mjs'),
     ])
 
   // Delete project sync state from mongo (hook 'projectExpired')
@@ -58,6 +65,11 @@ if (process.env.GITLAB_SYNC_ENABLED?.toLowerCase() === 'true') {
       await TokenManager.removeUserToken(userId)
     } catch (err) {
       logger.warn({ userId, err }, 'on user expire: failed removing user token')
+    }
+    try {
+      await UserServersManager.removeAllServers(userId)
+    } catch (err) {
+      logger.warn({ userId, err }, 'on user expire: failed removing user git servers')
     }
   })
 

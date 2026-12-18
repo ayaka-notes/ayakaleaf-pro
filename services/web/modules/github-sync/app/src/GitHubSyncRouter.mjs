@@ -18,20 +18,57 @@ export default {
       next()
     })
 
-    // start the GitHub OAuth flow by redirecting to GitHub authorization page
+    // start the GitHub OAuth flow by redirecting to GitHub authorization page.
+    // GITHUB_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off:
+    // both the start route and the callback are skipped, so no OAuth token
+    // can be obtained through this instance
+    if (Settings.githubSync.oauthLinkEnabled) {
+      webRouter.get(
+        '/user/github-sync/oauth2',
+        AuthenticationController.requireLogin(),
+        requireGitHub,
+        GitHubSyncController.oauth2
+      )
+
+      // callback for GitHub OAuth flow
+      webRouter.get(
+        '/user/github-sync/oauth2/callback',
+        AuthenticationController.requireLogin(),
+        requireGitHub,
+        GitHubSyncController.oauth2Callback
+      )
+    }
+
+    // user-defined git servers, authenticated with a personal access token
     webRouter.get(
-      '/user/github-sync/oauth2',
+      '/user/github-sync/servers',
       AuthenticationController.requireLogin(),
       requireGitHub,
-      GitHubSyncController.oauth2
+      GitHubSyncController.listUserServers
     )
 
-    // callback for GitHub OAuth flow
-    webRouter.get(
-      '/user/github-sync/oauth2/callback',
+    // register (or re-register) a server with a PAT
+    webRouter.post(
+      '/user/github-sync/servers',
       AuthenticationController.requireLogin(),
       requireGitHub,
-      GitHubSyncController.oauth2Callback
+      GitHubSyncController.addUserServer
+    )
+
+    // test a connection: with the PAT in the body, or a stored one
+    webRouter.post(
+      '/user/github-sync/servers/test',
+      AuthenticationController.requireLogin(),
+      requireGitHub,
+      GitHubSyncController.testUserServer
+    )
+
+    // remove a registered server (id from GET /user/github-sync/servers)
+    webRouter.delete(
+      '/user/github-sync/servers/:id',
+      AuthenticationController.requireLogin(),
+      requireGitHub,
+      GitHubSyncController.removeUserServer
     )
 
     // unlink GitHub account

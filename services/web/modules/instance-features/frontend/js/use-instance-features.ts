@@ -9,6 +9,9 @@ export type InstanceFeatures = {
   githubSync: boolean
   gitlabSync: boolean
   giteaSync: boolean
+  githubSyncOAuthLink: boolean
+  gitlabSyncOAuthLink: boolean
+  giteaSyncOAuthLink: boolean
   dropbox: boolean
   zotero: boolean
   mendeley: boolean
@@ -20,6 +23,9 @@ const DISABLED: InstanceFeatures = {
   githubSync: false,
   gitlabSync: false,
   giteaSync: false,
+  githubSyncOAuthLink: false,
+  gitlabSyncOAuthLink: false,
+  giteaSyncOAuthLink: false,
   dropbox: false,
   zotero: false,
   mendeley: false,
@@ -47,6 +53,9 @@ function loadInstanceFeatures(): Promise<InstanceFeatures> {
           githubSync: Boolean(data?.githubSync),
           gitlabSync: Boolean(data?.gitlabSync),
           giteaSync: Boolean(data?.giteaSync),
+          githubSyncOAuthLink: Boolean(data?.githubSyncOAuthLink),
+          gitlabSyncOAuthLink: Boolean(data?.gitlabSyncOAuthLink),
+          giteaSyncOAuthLink: Boolean(data?.giteaSyncOAuthLink),
           dropbox: Boolean(data?.dropbox),
           zotero: Boolean(data?.zotero),
           mendeley: Boolean(data?.mendeley),

@@ -18,20 +18,57 @@ export default {
       next()
     })
 
-    // start the Gitea OAuth flow by redirecting to Gitea authorization page
+    // start the Gitea OAuth flow by redirecting to Gitea authorization page.
+    // GITEA_SYNC_OAUTH_LINK_ENABLED=false turns OAuth linking off:
+    // both the start route and the callback are skipped, so no OAuth token
+    // can be obtained through this instance
+    if (Settings.giteaSync.oauthLinkEnabled) {
+      webRouter.get(
+        '/user/gitea-sync/oauth2',
+        AuthenticationController.requireLogin(),
+        requireGitea,
+        GiteaSyncController.oauth2
+      )
+
+      // callback for Gitea OAuth flow
+      webRouter.get(
+        '/user/gitea-sync/oauth2/callback',
+        AuthenticationController.requireLogin(),
+        requireGitea,
+        GiteaSyncController.oauth2Callback
+      )
+    }
+
+    // user-defined git servers, authenticated with a personal access token
     webRouter.get(
-      '/user/gitea-sync/oauth2',
+      '/user/gitea-sync/servers',
       AuthenticationController.requireLogin(),
       requireGitea,
-      GiteaSyncController.oauth2
+      GiteaSyncController.listUserServers
     )
 
-    // callback for Gitea OAuth flow
-    webRouter.get(
-      '/user/gitea-sync/oauth2/callback',
+    // register (or re-register) a server with a PAT
+    webRouter.post(
+      '/user/gitea-sync/servers',
       AuthenticationController.requireLogin(),
       requireGitea,
-      GiteaSyncController.oauth2Callback
+      GiteaSyncController.addUserServer
+    )
+
+    // test a connection: with the PAT in the body, or a stored one
+    webRouter.post(
+      '/user/gitea-sync/servers/test',
+      AuthenticationController.requireLogin(),
+      requireGitea,
+      GiteaSyncController.testUserServer
+    )
+
+    // remove a registered server (id from GET /user/gitea-sync/servers)
+    webRouter.delete(
+      '/user/gitea-sync/servers/:id',
+      AuthenticationController.requireLogin(),
+      requireGitea,
+      GiteaSyncController.removeUserServer
     )
 
     // unlink Gitea account

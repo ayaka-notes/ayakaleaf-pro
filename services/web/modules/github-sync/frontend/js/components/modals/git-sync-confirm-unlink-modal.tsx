@@ -42,7 +42,7 @@ const GitSyncUnlinkModal = ({
         <p>
           {t('project_linked_to')}:&nbsp;
           <a
-            href={`${githubUrl}/${projectSyncState.repoFullName}`}
+            href={`${projectSyncState.serverUrl || githubUrl}/${projectSyncState.repoFullName}`}
             target="_blank"
             rel="noreferrer noopener"
           >

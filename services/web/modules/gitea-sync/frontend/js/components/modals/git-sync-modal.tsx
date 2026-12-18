@@ -50,7 +50,7 @@ const {
   error: errorConn,
   setError: setErrorConn,
   data: dataConn,
-} = useAsync<boolean>()
+} = useAsync<{ connected?: boolean }>()
 
 const {
   runAsync,
@@ -111,7 +111,7 @@ const {
 
       runAsyncConn(getJSON(`/user/gitea-sync/status`))
         .then(isConnected => {
-          if (!isConnected) {
+          if (!isConnected?.connected) {
             setModalStatus('need-auth')
             return
           }

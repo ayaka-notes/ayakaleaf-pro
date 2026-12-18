@@ -17,6 +17,9 @@ import { isFeatureOn } from './UserFeatures.mjs'
 //    the gitlab-sync module sets Settings.gitlabSync only when enabled)
 //    giteaSync: whether Gitea Sync is enabled (env var GITEA_SYNC_ENABLED;
 //    the gitea-sync module sets Settings.giteaSync only when enabled)
+//    *SyncOAuthLink: whether the OAuth "Link" button is offered for that
+//    provider (<PROVIDER>_SYNC_OAUTH_LINK_ENABLED=false hides the button and
+//    makes the router skip the OAuth start route)
 //    dropbox: whether Dropbox sync is enabled (env var DROPBOX_ENABLED;
 //    the dropbox module sets Settings.dropbox only when enabled)
 //    gitBridge: whether git-bridge is enabled (env var GIT_BRIDGE_ENABLED)
@@ -42,6 +45,9 @@ export default {
           gitlabSync:
             Boolean(Settings.gitlabSync) && isFeatureOn(user, 'gitlab'),
           giteaSync: Boolean(Settings.giteaSync) && isFeatureOn(user, 'gitea'),
+          githubSyncOAuthLink: Boolean(Settings.githubSync?.oauthLinkEnabled),
+          gitlabSyncOAuthLink: Boolean(Settings.gitlabSync?.oauthLinkEnabled),
+          giteaSyncOAuthLink: Boolean(Settings.giteaSync?.oauthLinkEnabled),
           dropbox: Boolean(Settings.dropbox) && isFeatureOn(user, 'dropbox'),
           zotero:
             Boolean(Settings.enabledLinkedFileTypes?.includes('zotero')) &&

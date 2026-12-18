@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useAsync from '@/shared/hooks/use-async'
 import { debugConsole } from '@/utils/debugging'
@@ -17,6 +17,7 @@ import {
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
+import OLFormSelect from '@/shared/components/ol/ol-form-select'
 import Notification from '@/shared/components/notification'
 import { GitSyncExposedSettings } from '../types/git-sync-types'
 
@@ -26,12 +27,19 @@ type GitSyncRepo = {
   defaultBranchName: string
 }
 
+type GitServer = {
+  id: string
+  url: string
+  username: string | null
+}
+
 type GitSyncReposResponse = {
   repos?: GitSyncRepo[]
 }
 
 function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }) {
   const { t } = useTranslation()
+  const { githubSyncOAuthLink } = useInstanceFeatures()
   const { appName, githubUrl } = getMeta('ol-ExposedSettings') as GitSyncExposedSettings
 
   const {
@@ -42,10 +50,42 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
     runAsync,
   } = useAsync<GitSyncReposResponse>()
 
+  // Git servers the user has registered themselves (PAT auth); the empty
+  // selection means the instance's OAuth-connected server. Options carry the
+  // server ID (`url` or `url:username`), so several accounts on one host stay
+  // distinguishable.
+  const [servers, setServers] = useState<GitServer[]>([])
+  const [selectedServer, setSelectedServer] = useState<string>('')
+  const [oauthLinked, setOauthLinked] = useState(false)
+  const [serversLoaded, setServersLoaded] = useState(false)
+  // web URL of the server selection; undefined = the admin server
+  const selectedServerUrl = servers.find(s => s.id === selectedServer)?.url
+
   useEffect(() => {
-    runAsync(getJSON('/user/github-sync/repos'))
+    Promise.all([
+      getJSON<{ servers?: GitServer[] }>('/user/github-sync/servers').catch(() => ({ servers: [] as GitServer[] })),
+      getJSON<{ oauthLinked?: boolean }>('/user/github-sync/status').catch(() => false),
+    ])
+      .then(([srvRes, connected]) => {
+        const list = srvRes?.servers || []
+        setServers(list)
+        setOauthLinked(Boolean(connected?.oauthLinked))
+        // default to the OAuth server when it is linked, else the first
+        // registered server: never leave the select on a value with no option
+        setSelectedServer(connected?.oauthLinked ? '' : (list[0]?.id ?? ''))
+      })
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
-  }, [runAsync])
+      .finally(() => setServersLoaded(true))
+  }, [])
+
+  useEffect(() => {
+    if (!serversLoaded) return
+    const url = selectedServer
+      ? '/user/github-sync/repos?serverId=' + encodeURIComponent(selectedServer)
+      : '/user/github-sync/repos'
+    runAsync(getJSON(url))
+      .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
+  }, [runAsync, selectedServer, serversLoaded])
 
   const reposExist = data?.repos != null
   const repos = reposExist ? data.repos : []
@@ -70,7 +110,7 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
 
     runAsyncImport(
       postJSON('/project/new/github-sync', {
-        body: repo
+        body: selectedServer ? { ...repo, serverId: selectedServer } : repo
       })
     )
       .then(data => {
@@ -86,6 +126,36 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
       </OLModalHeader>
 
       <OLModalBody>
+        {servers.length > 0 ? (
+          <div className="mb-3">
+            <label className="form-label" htmlFor="github-import-server">
+              {t('git_server_url_label')}
+            </label>
+            <OLFormSelect
+              id="github-import-server"
+              value={selectedServer}
+              onChange={e => setSelectedServer(e.target.value)}
+              disabled={isLoading || isImporting}
+            >
+              {oauthLinked ? (
+
+                <option value="">{t('git_server_instance_default')}</option>
+
+              ) : null}
+
+              {servers.map(server => (
+
+                <option key={server.id} value={server.id}>
+
+                  {server.url}{server.username ? ` (${server.username})` : ''}
+
+                </option>
+
+              ))}
+            </OLFormSelect>
+          </div>
+        ) : null}
+
         {isLoading && (
           <span>
             <OLSpinner size="sm" className="me-2"/>
@@ -114,12 +184,16 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
             <p>
               {t('link_to_github_description', { appName })}
             </p>
-            <OLButton
-              variant="secondary"
-              href="/user/github-sync/oauth2"
-            >
-              {t('link_to_github')}
-            </OLButton>
+            {githubSyncOAuthLink ? (
+              <OLButton
+                variant="secondary"
+                href="/user/github-sync/oauth2"
+              >
+                {t('link_to_github')}
+              </OLButton>
+            ) : (
+              <p className="small">{t('git_sync_oauth_disabled_hint')}</p>
+            )}
           </div>
         )}
 
@@ -143,7 +217,7 @@ function ImportFromGitHubModalContent({ handleHide }: { handleHide: () => void }
                             {repo.name}
                             <div className="small">
                               <a
-                                href={`${githubUrl}/${repo.fullName}`}
+                                href={`${selectedServerUrl || githubUrl}/${repo.fullName}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >

@@ -27,6 +27,12 @@ type OrgsResponse = {
   orgs: string[]
 }
 
+type GitServer = {
+  id: string
+  url: string
+  username: string | null
+}
+
 type GitSyncExportModalProps = {
   projectId: string
   projectName: string
@@ -48,6 +54,32 @@ const GitSyncExportModal = ({
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState<'public' | 'private'>('private')
 
+  // Git servers the user has registered themselves (PAT auth); the empty
+  // selection means the instance's OAuth-connected server. Options carry the
+  // server ID (`url` or `url:username`), so several accounts on one host stay
+  // distinguishable.
+  const [servers, setServers] = useState<GitServer[]>([])
+  const [selectedServer, setSelectedServer] = useState<string>('')
+  const [oauthLinked, setOauthLinked] = useState(false)
+  const [serversLoaded, setServersLoaded] = useState(false)
+
+  useEffect(() => {
+    Promise.all([
+      getJSON<{ servers?: GitServer[] }>('/user/github-sync/servers').catch(() => ({ servers: [] as GitServer[] })),
+      getJSON<{ oauthLinked?: boolean }>('/user/github-sync/status').catch(() => false),
+    ])
+      .then(([srvRes, connected]) => {
+        const list = srvRes?.servers || []
+        setServers(list)
+        setOauthLinked(Boolean(connected?.oauthLinked))
+        // default to the OAuth server when it is linked, else the first
+        // registered server: never leave the select on a value with no option
+        setSelectedServer(connected?.oauthLinked ? '' : (list[0]?.id ?? ''))
+      })
+      .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
+      .finally(() => setServersLoaded(true))
+  }, [])
+
   const {
     runAsync: runAsyncUserAndOrgs,
     data: userAndOrgs,
@@ -55,10 +87,14 @@ const GitSyncExportModal = ({
   } = useAsync<OrgsResponse>()
 
   useEffect(() => {
-    runAsyncUserAndOrgs(getJSON('/user/github-sync/orgs'))
+    if (!serversLoaded) return
+    const url = selectedServer
+      ? '/user/github-sync/orgs?serverId=' + encodeURIComponent(selectedServer)
+      : '/user/github-sync/orgs'
+    runAsyncUserAndOrgs(getJSON(url))
       .then(userAndOrgs => setSelectedOwner(userAndOrgs?.user))
       .catch(err => debugConsole.error(err?.data?.message || err?.message || err))
-  }, [])
+  }, [runAsyncUserAndOrgs, selectedServer, serversLoaded])
 
   const { isLoading, error, setError, runAsync } = useAsync<void>()
 
@@ -77,14 +113,16 @@ const GitSyncExportModal = ({
         description,
         isPublic,
         org,
+        ...(selectedServer ? { serverId: selectedServer } : {}),
       },
     }))
       .then(() => setModalStatus('loading'))
       .catch(err => {
         debugConsole.error(err?.data?.message || err?.message || err)
         setError(
-          GITHUB_ERROR_MESSAGES[err?.data?.key] ??
-            t('something_went_wrong_server')
+          err?.data?.message
+            ? `${GITHUB_ERROR_MESSAGES[err?.data?.key] ?? t('something_went_wrong_server')}: ${err.data.message}`
+            : (GITHUB_ERROR_MESSAGES[err?.data?.key] ?? t('something_went_wrong_server'))
         )
       })
   }
@@ -114,6 +152,38 @@ const GitSyncExportModal = ({
         )}
 
         <OLForm onSubmit={createRepo}>
+          {servers.length > 0 ? (
+            <OLRow>
+              <OLCol xs={12}>
+                <OLFormGroup>
+                  <OLFormLabel htmlFor="github-sync-server-select">
+                    {t('git_server_url_label')}
+                  </OLFormLabel>
+                  <OLFormSelect
+                    id="github-sync-server-select"
+                    value={selectedServer}
+                    onChange={e => setSelectedServer(e.target.value)}
+                  >
+                    {oauthLinked ? (
+
+                      <option value="">{t('git_server_instance_default')}</option>
+
+                    ) : null}
+
+                    {servers.map(server => (
+
+                      <option key={server.id} value={server.id}>
+
+                        {server.url}{server.username ? ` (${server.username})` : ''}
+
+                      </option>
+
+                    ))}
+                  </OLFormSelect>
+                </OLFormGroup>
+              </OLCol>
+            </OLRow>
+          ) : null}
           <OLRow>
             <OLCol xs={4}>
               <OLFormGroup>

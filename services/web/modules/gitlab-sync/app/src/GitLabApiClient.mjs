@@ -23,10 +23,6 @@ import {
   AlreadyExistsError,
 } from './GitSyncErrors.mjs'
 
-const {
-  url: GITLAB_URL,
-  apiUrl: GITLAB_API_BASE,
-} = Settings.gitlabSync
 const MAX_PER_PAGE = 100  // GitLab REST API limit
 
 const REQUEST_TIMEOUT_MS = 60 * 1000
@@ -83,9 +79,6 @@ function buildHeaders(token) {
 }
 
 // projects are addressed by their URL-encoded path, e.g. group%2Fproject
-function projectUrl(repoFullName) {
-  return `${GITLAB_API_BASE}/projects/${encodeURIComponent(repoFullName)}`
-}
 
 // Error handling
 function isRateLimitError(response) {
@@ -119,6 +112,25 @@ function isRepositoryAlreadyExistsError(err) {
     Array.isArray(message[field]) &&
     message[field].some(m => typeof m === 'string' && m.includes('has already been taken'))
   )
+}
+
+// The provider's own error message, when it sends one (e.g. Gitea's
+// "[Name]: AlphaDashDot" name validation or GitLab's "has already been
+// taken"), appended to our generic error so the UI can show why a
+// request was rejected
+function providerMessage(err) {
+  // RequestFailedError carries the response body as a string property;
+  // err.response.body would be the unreadable stream
+  let body = err.body
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body) } catch { return null }
+  }
+  const msg = body?.message
+  if (typeof msg === 'string') return msg
+  if (msg && typeof msg === 'object') {
+    return Object.values(msg).flat().join('; ')
+  }
+  return null
 }
 
 function normalizeGitLabError(err, operation) {
@@ -157,7 +169,8 @@ function normalizeGitLabError(err, operation) {
     }
   }
 
-  throw new ProviderRequestError('GitLab request failed', { status }, err)
+  const pm = providerMessage(err)
+  throw new ProviderRequestError(`GitLab request failed${pm ? `: ${pm}` : ''}`, { status }, err)
 }
 
 // wrappers
@@ -223,7 +236,7 @@ function toCredentials(json) {
 
 // OAuth
 function getOAuth2Url() {
-  const oAuthUrl = new URL(`${GITLAB_URL}/oauth/authorize`)
+  const oAuthUrl = new URL(`${Settings.gitlabSync.url}/oauth/authorize`)
   oAuthUrl.searchParams.append('client_id', Settings.gitlabSync.clientID)
   oAuthUrl.searchParams.append('redirect_uri', Settings.gitlabSync.callbackURL)
   oAuthUrl.searchParams.append('response_type', 'code')
@@ -232,7 +245,7 @@ function getOAuth2Url() {
 }
 
 function exchangeCodeForToken(code) {
-  return fetchGitLabJson(`${GITLAB_URL}/oauth/token`, {
+  return fetchGitLabJson(`${Settings.gitlabSync.url}/oauth/token`, {
     method: 'POST',
     headers: buildHeaders(),
     json: {
@@ -248,7 +261,7 @@ function exchangeCodeForToken(code) {
 
 // GitLab rotates the refresh token: the old one is spent after this call
 function refreshAccessToken(refreshToken) {
-  return fetchGitLabJson(`${GITLAB_URL}/oauth/token`, {
+  return fetchGitLabJson(`${Settings.gitlabSync.url}/oauth/token`, {
     method: 'POST',
     headers: buildHeaders(),
     json: {
@@ -264,7 +277,7 @@ function refreshAccessToken(refreshToken) {
 
 function revokeToken(token) {
   const { clientID, clientSecret } = Settings.gitlabSync
-  return fetchGitLabNothing(`${GITLAB_URL}/oauth/revoke`, {
+  return fetchGitLabNothing(`${Settings.gitlabSync.url}/oauth/revoke`, {
     method: 'POST',
     headers: buildHeaders(),
     json: {
@@ -277,353 +290,374 @@ function revokeToken(token) {
 }
 
 // user, groups, permissions
-function getUser(token) {
-  return fetchGitLabJson(`${GITLAB_API_BASE}/user`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  }, 'getUser').then(({ id, username, name }) => ({ id, login: username, name }))
-}
-
-// GitLab groups play the part of GitHub organizations: list the groups the
-// user can create projects in (Developer role or higher)
-async function getUserAndOrgs(token) {
-  const user = await getUser(token)
-
-  const url = new URL(`${GITLAB_API_BASE}/groups`)
-  url.searchParams.set('min_access_level', '30')
-  const groups = await fetchAllPages(url, token, 'getUserAndOrgs')
-
-  return {
-    user: user.login,
-    orgs: groups.map(g => g.full_path),
+// Builds a client bound to one Git server. The admin-configured
+// server (Settings.gitlabSync) gets the default export; UserServersManager
+// builds one per user-registered server.
+export function createApiClient({ apiUrl: GITLAB_API_BASE }) {
+  function projectUrl(repoFullName) {
+    return `${GITLAB_API_BASE}/projects/${encodeURIComponent(repoFullName)}`
   }
-}
 
-// Every sync writes to the default branch, so the user must be allowed to
-// push to it; can_push accounts for protected branches and instance admins
-async function getPushPermission(token, repoFullName) {
-  const project = await fetchGitLabJson(projectUrl(repoFullName), {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  }, 'getPushPermission:project')
-
-  if (!project.default_branch) return false
-
-  const branch = await fetchGitLabJson(
-    `${projectUrl(repoFullName)}/repository/branches/${encodeURIComponent(project.default_branch)}`, {
+  function getUser(token) {
+    return fetchGitLabJson(`${GITLAB_API_BASE}/user`, {
       headers: buildHeaders(token),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }, 'getPushPermission:branch')
+    }, 'getUser').then(({ id, username, name }) => ({ id, login: username, name }))
+  }
 
-  return branch.can_push === true
-}
+  // GitLab groups play the part of GitHub organizations: list the groups the
+  // user can create projects in (Developer role or higher)
+  async function getUserAndOrgs(token) {
+    const user = await getUser(token)
 
-// repos
-async function createRepo(token, { name, description, isPublic, org }) {
-  let namespaceId
-  if (org) {
-    const group = await fetchGitLabJson(`${GITLAB_API_BASE}/groups/${encodeURIComponent(org)}`, {
+    const url = new URL(`${GITLAB_API_BASE}/groups`)
+    url.searchParams.set('min_access_level', '30')
+    const groups = await fetchAllPages(url, token, 'getUserAndOrgs')
+
+    return {
+      user: user.login,
+      orgs: groups.map(g => g.full_path),
+    }
+  }
+
+  // Every sync writes to the default branch, so the user must be allowed to
+  // push to it; can_push accounts for protected branches and instance admins
+  async function getPushPermission(token, repoFullName) {
+    const project = await fetchGitLabJson(projectUrl(repoFullName), {
       headers: buildHeaders(token),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }, 'createRepo:group')
-    namespaceId = group.id
+    }, 'getPushPermission:project')
+
+    if (!project.default_branch) return false
+
+    const branch = await fetchGitLabJson(
+      `${projectUrl(repoFullName)}/repository/branches/${encodeURIComponent(project.default_branch)}`, {
+        headers: buildHeaders(token),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }, 'getPushPermission:branch')
+
+    return branch.can_push === true
   }
 
-  // created empty: the first commit of the export creates the default branch
-  const project = await fetchGitLabJson(`${GITLAB_API_BASE}/projects`, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      name,
-      description,
-      visibility: isPublic ? 'public' : 'private',
-      initialize_with_readme: false,
-      ...(namespaceId && { namespace_id: namespaceId }),
-    },
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'createRepo')
+  // repos
+  async function createRepo(token, { name, description, isPublic, org }) {
+    let namespaceId
+    if (org) {
+      const group = await fetchGitLabJson(`${GITLAB_API_BASE}/groups/${encodeURIComponent(org)}`, {
+        headers: buildHeaders(token),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }, 'createRepo:group')
+      namespaceId = group.id
+    }
 
-  return {
-    full_name: project.path_with_namespace,
-    default_branch: project.default_branch || 'main',
-  }
-}
-
-// Empty projects have no default branch and cannot be imported
-async function listUserRepos(token) {
-  const url = new URL(`${GITLAB_API_BASE}/projects`)
-  url.searchParams.set('membership', 'true')
-  url.searchParams.set('simple', 'true')
-  url.searchParams.set('order_by', 'last_activity_at')
-  const projects = await fetchAllPages(url, token, 'listUserRepos')
-
-  return projects
-    .filter(p => p.default_branch)
-    .map(p => ({
-      name: p.name,
-      fullName: p.path_with_namespace,
-      defaultBranchName: p.default_branch,
-    }))
-}
-
-// files
-function getBlobStream(token, repoFullName, ref, path) {
-  const url = new URL(`${projectUrl(repoFullName)}/repository/files/${encodeURIComponent(path)}/raw`)
-  url.searchParams.set('ref', ref)
-
-  return fetchGitLabStream(url.toString(), {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
-  }, 'getBlobStream')
-}
-
-// base64 content of a blob, by its git sha
-async function getBlobContent(token, repoFullName, sha) {
-  const stream = await fetchGitLabStream(`${projectUrl(repoFullName)}/repository/blobs/${sha}/raw`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
-  }, 'getBlobContent')
-
-  const chunks = []
-  for await (const chunk of stream) chunks.push(chunk)
-  return Buffer.concat(chunks).toString('base64')
-}
-
-function listBlobsAtCommit(token, repoFullName, commit) {
-  const url = new URL(`${projectUrl(repoFullName)}/repository/tree`)
-  url.searchParams.set('ref', commit)
-  url.searchParams.set('recursive', 'true')
-
-  return fetchAllPages(url, token, 'listBlobsAtCommit').then(entries =>
-    entries
-      .filter(entry => entry.type === 'blob')
-      .map(entry => ({
-        sha: entry.id,
-        path: entry.path
-      }))
-  )
-}
-
-// commits
-// actions: [{ action: 'create' | 'update' | 'delete', file_path, content?, encoding? }]
-// Commits on top of branch, or creates branch at startSha first
-function createCommit(token, repoFullName, { branch, startSha, actions, message }) {
-  return fetchGitLabJson(`${projectUrl(repoFullName)}/repository/commits`, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      branch,
-      commit_message: message,
-      actions,
-      ...(startSha && { start_sha: startSha }),
-    },
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'createCommit').then(r => r.id)
-}
-
-async function listNewCommitsWithStatus(token, fullName, branchName, fromCommit) {
-  // NotFoundError when fromCommit is gone, e.g. after a force push and gc
-  await fetchGitLabJson(`${projectUrl(fullName)}/repository/commits/${fromCommit}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'listNewCommitsWithStatus:commit')
-
-  const head = await getBranchHead(token, fullName, branchName)
-
-  const mergeBaseUrl = new URL(`${projectUrl(fullName)}/repository/merge_base`)
-  mergeBaseUrl.searchParams.append('refs[]', fromCommit)
-  mergeBaseUrl.searchParams.append('refs[]', head)
-  const mergeBase = await fetchGitLabJson(mergeBaseUrl.toString(), {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'listNewCommitsWithStatus:mergeBase')
-
-  const compareUrl = new URL(`${projectUrl(fullName)}/repository/compare`)
-  compareUrl.searchParams.set('from', fromCommit)
-  compareUrl.searchParams.set('to', head)
-  compareUrl.searchParams.set('straight', 'false')
-  const data = await fetchGitLabJson(compareUrl.toString(), {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'listNewCommitsWithStatus:compare')
-
-  const commits = (data.commits || []).map(c => ({
-    message: c.message || '',
-    author: {
-      name: c.author_name || '',
-      email: c.author_email || '',
-      date: c.authored_date || '',
-    },
-    sha: c.id,
-  }))
-  // the branch no longer contains the last synced commit
-  const diverged = mergeBase.id !== fromCommit
-  return { commits, diverged }
-}
-
-// branches
-function getBranchHead(token, repoFullName, branchName) {
-  return fetchGitLabJson(`${projectUrl(repoFullName)}/repository/branches/${encodeURIComponent(branchName)}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'getBranchHead').then(r => r.commit.id)
-}
-
-function deleteBranch(token, repoFullName, branchName) {
-  return fetchGitLabNothing(`${projectUrl(repoFullName)}/repository/branches/${encodeURIComponent(branchName)}`, {
-    method: 'DELETE',
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'deleteBranch')
-}
-
-// merge
-// GitLab has no API to merge a branch without a merge request, so open one
-// and merge it right away. When GitLab will not merge it (conflict, required
-// approvals or pipeline, protected branch...), the merge request stays open
-// for the user to finish in GitLab and GitConflictError is thrown, which
-// leads to the manual merge flow
-async function mergeBranch(token, repoFullName, base, head) {
-  const mergeRequestsUrl = `${projectUrl(repoFullName)}/merge_requests`
-
-  const mr = await fetchGitLabJson(mergeRequestsUrl, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      source_branch: head,
-      target_branch: base,
-      title: `Overleaf sync: merge ${head} into ${base}`,
-      description: 'Opened by Overleaf GitLab Sync to merge changes from Overleaf.',
-      remove_source_branch: false,
-    },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'mergeBranch:create')
-
-  const mrUrl = `${mergeRequestsUrl}/${mr.iid}`
-
-  let current = mr
-  for (let attempt = 0; attempt < MERGE_STATUS_POLL_ATTEMPTS; attempt++) {
-    if (!MERGE_STATUS_PENDING.has(mergeStatus(current))) break
-    await sleep(MERGE_STATUS_POLL_INTERVAL_MS)
-    current = await fetchGitLabJson(`${mrUrl}?with_merge_status_recheck=true`, {
-      headers: buildHeaders(token),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-    }, 'mergeBranch:status')
-  }
-
-  if (!MERGE_STATUS_MERGEABLE.has(mergeStatus(current))) {
-    logger.debug({ repoFullName, iid: mr.iid, status: mergeStatus(current) }, 'GitLab will not merge')
-    throw new GitConflictError('merge request cannot be merged', { webUrl: mr.web_url })
-  }
-
-  let merged
-  try {
-    merged = await fetchJson(`${mrUrl}/merge`, withProxy({
-      method: 'PUT',
+    // created empty: the first commit of the export creates the default branch
+    const project = await fetchGitLabJson(`${GITLAB_API_BASE}/projects`, {
+      method: 'POST',
       headers: buildHeaders(token),
       json: {
-        sha: current.sha,
-        should_remove_source_branch: false,
+        name,
+        description,
+        visibility: isPublic ? 'public' : 'private',
+        initialize_with_readme: false,
+        ...(namespaceId && { namespace_id: namespaceId }),
       },
       signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-    }))
-  } catch (err) {
-    if (err instanceof RequestFailedError && MERGE_REFUSED_STATUSES.has(err.response?.status)) {
-      logger.debug({ repoFullName, iid: mr.iid, status: err.response.status }, 'GitLab refused the merge')
-      throw new GitConflictError('merge request was not merged', { webUrl: mr.web_url })
+    }, 'createRepo')
+
+    return {
+      full_name: project.path_with_namespace,
+      default_branch: project.default_branch || 'main',
     }
-    normalizeGitLabError(err, 'mergeBranch:merge')
   }
 
-  // with fast-forward merges there is no merge commit; with squashing the
-  // squash commit is the new head
-  const mergeCommit = merged.merge_commit_sha || merged.squash_commit_sha || merged.sha
+  // Empty projects have no default branch and cannot be imported
+  async function listUserRepos(token) {
+    const url = new URL(`${GITLAB_API_BASE}/projects`)
+    url.searchParams.set('membership', 'true')
+    url.searchParams.set('simple', 'true')
+    url.searchParams.set('order_by', 'last_activity_at')
+    const projects = await fetchAllPages(url, token, 'listUserRepos')
 
-  // Only administrators and project owners may delete merge requests,
-  // otherwise the merged one stays
-  try {
-    await fetchGitLabNothing(mrUrl, {
-      method: 'DELETE',
+    return projects
+      .filter(p => p.default_branch)
+      .map(p => ({
+        name: p.name,
+        fullName: p.path_with_namespace,
+        defaultBranchName: p.default_branch,
+      }))
+  }
+
+  // files
+  function getBlobStream(token, repoFullName, ref, path) {
+    const url = new URL(`${projectUrl(repoFullName)}/repository/files/${encodeURIComponent(path)}/raw`)
+    url.searchParams.set('ref', ref)
+
+    return fetchGitLabStream(url.toString(), {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
+    }, 'getBlobStream')
+  }
+
+  // base64 content of a blob, by its git sha
+  async function getBlobContent(token, repoFullName, sha) {
+    const stream = await fetchGitLabStream(`${projectUrl(repoFullName)}/repository/blobs/${sha}/raw`, {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
+    }, 'getBlobContent')
+
+    const chunks = []
+    for await (const chunk of stream) chunks.push(chunk)
+    return Buffer.concat(chunks).toString('base64')
+  }
+
+  function listBlobsAtCommit(token, repoFullName, commit) {
+    const url = new URL(`${projectUrl(repoFullName)}/repository/tree`)
+    url.searchParams.set('ref', commit)
+    url.searchParams.set('recursive', 'true')
+
+    return fetchAllPages(url, token, 'listBlobsAtCommit').then(entries =>
+      entries
+        .filter(entry => entry.type === 'blob')
+        .map(entry => ({
+          sha: entry.id,
+          path: entry.path
+        }))
+    )
+  }
+
+  // commits
+  // actions: [{ action: 'create' | 'update' | 'delete', file_path, content?, encoding? }]
+  // Commits on top of branch, or creates branch at startSha first
+  function createCommit(token, repoFullName, { branch, startSha, actions, message }) {
+    return fetchGitLabJson(`${projectUrl(repoFullName)}/repository/commits`, {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: {
+        branch,
+        commit_message: message,
+        actions,
+        ...(startSha && { start_sha: startSha }),
+      },
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
+    }, 'createCommit').then(r => r.id)
+  }
+
+  async function listNewCommitsWithStatus(token, fullName, branchName, fromCommit) {
+    // NotFoundError when fromCommit is gone, e.g. after a force push and gc
+    await fetchGitLabJson(`${projectUrl(fullName)}/repository/commits/${fromCommit}`, {
       headers: buildHeaders(token),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-    }, 'mergeBranch:delete')
-  } catch (err) {
-    logger.debug({ err, repoFullName, iid: mr.iid }, 'Delete merged merge request failed')
-  }
+    }, 'listNewCommitsWithStatus:commit')
 
-  return mergeCommit
-}
+    const head = await getBranchHead(token, fullName, branchName)
 
-function mergeStatus(mr) {
-  return mr.detailed_merge_status || mr.merge_status
-}
-
-// Whether the temporary branch has been merged into base, whose head is
-// baseHead: branchHead is an ancestor of baseHead, or a merge request from
-// the branch was merged (squash merges leave no ancestor; the branch may have
-// moved on when conflicts were resolved in GitLab)
-async function isBranchMerged(token, repoFullName, { base, baseHead, branch, branchHead }) {
-  const mergeBaseUrl = new URL(`${projectUrl(repoFullName)}/repository/merge_base`)
-  mergeBaseUrl.searchParams.append('refs[]', branchHead)
-  mergeBaseUrl.searchParams.append('refs[]', baseHead)
-  try {
+    const mergeBaseUrl = new URL(`${projectUrl(fullName)}/repository/merge_base`)
+    mergeBaseUrl.searchParams.append('refs[]', fromCommit)
+    mergeBaseUrl.searchParams.append('refs[]', head)
     const mergeBase = await fetchGitLabJson(mergeBaseUrl.toString(), {
       headers: buildHeaders(token),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-    }, 'isBranchMerged:mergeBase')
-    if (mergeBase.id === branchHead) return true
-  } catch (err) {
-    // 404 when the commits have no common ancestor, 400 when branchHead is
-    // gone (unreachable after the branch was deleted)
-    const noMergeBase = err instanceof NotFoundError ||
-      (err instanceof ProviderRequestError && err.info?.status === 400)
-    if (!noMergeBase) throw err
+    }, 'listNewCommitsWithStatus:mergeBase')
+
+    const compareUrl = new URL(`${projectUrl(fullName)}/repository/compare`)
+    compareUrl.searchParams.set('from', fromCommit)
+    compareUrl.searchParams.set('to', head)
+    compareUrl.searchParams.set('straight', 'false')
+    const data = await fetchGitLabJson(compareUrl.toString(), {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
+    }, 'listNewCommitsWithStatus:compare')
+
+    const commits = (data.commits || []).map(c => ({
+      message: c.message || '',
+      author: {
+        name: c.author_name || '',
+        email: c.author_email || '',
+        date: c.authored_date || '',
+      },
+      sha: c.id,
+    }))
+    // the branch no longer contains the last synced commit
+    const diverged = mergeBase.id !== fromCommit
+    return { commits, diverged }
   }
 
-  const mergeRequestsUrl = new URL(`${projectUrl(repoFullName)}/merge_requests`)
-  mergeRequestsUrl.searchParams.set('state', 'merged')
-  mergeRequestsUrl.searchParams.set('source_branch', branch)
-  mergeRequestsUrl.searchParams.set('target_branch', base)
-  const mergeRequests = await fetchGitLabJson(mergeRequestsUrl.toString(), {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'isBranchMerged:mergeRequests')
-  return mergeRequests.length > 0
+  // branches
+  function getBranchHead(token, repoFullName, branchName) {
+    return fetchGitLabJson(`${projectUrl(repoFullName)}/repository/branches/${encodeURIComponent(branchName)}`, {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    }, 'getBranchHead').then(r => r.commit.id)
+  }
+
+  function deleteBranch(token, repoFullName, branchName) {
+    return fetchGitLabNothing(`${projectUrl(repoFullName)}/repository/branches/${encodeURIComponent(branchName)}`, {
+      method: 'DELETE',
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    }, 'deleteBranch')
+  }
+
+  // merge
+  // GitLab has no API to merge a branch without a merge request, so open one
+  // and merge it right away. When GitLab will not merge it (conflict, required
+  // approvals or pipeline, protected branch...), the merge request stays open
+  // for the user to finish in GitLab and GitConflictError is thrown, which
+  // leads to the manual merge flow
+  async function mergeBranch(token, repoFullName, base, head) {
+    const mergeRequestsUrl = `${projectUrl(repoFullName)}/merge_requests`
+
+    const mr = await fetchGitLabJson(mergeRequestsUrl, {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: {
+        source_branch: head,
+        target_branch: base,
+        title: `Overleaf sync: merge ${head} into ${base}`,
+        description: 'Opened by Overleaf GitLab Sync to merge changes from Overleaf.',
+        remove_source_branch: false,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    }, 'mergeBranch:create')
+
+    const mrUrl = `${mergeRequestsUrl}/${mr.iid}`
+
+    let current = mr
+    for (let attempt = 0; attempt < MERGE_STATUS_POLL_ATTEMPTS; attempt++) {
+      if (!MERGE_STATUS_PENDING.has(mergeStatus(current))) break
+      await sleep(MERGE_STATUS_POLL_INTERVAL_MS)
+      current = await fetchGitLabJson(`${mrUrl}?with_merge_status_recheck=true`, {
+        headers: buildHeaders(token),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      }, 'mergeBranch:status')
+    }
+
+    if (!MERGE_STATUS_MERGEABLE.has(mergeStatus(current))) {
+      logger.debug({ repoFullName, iid: mr.iid, status: mergeStatus(current) }, 'GitLab will not merge')
+      throw new GitConflictError('merge request cannot be merged', { webUrl: mr.web_url })
+    }
+
+    let merged
+    try {
+      merged = await fetchJson(`${mrUrl}/merge`, withProxy({
+        method: 'PUT',
+        headers: buildHeaders(token),
+        json: {
+          sha: current.sha,
+          should_remove_source_branch: false,
+        },
+        signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
+      }))
+    } catch (err) {
+      if (err instanceof RequestFailedError && MERGE_REFUSED_STATUSES.has(err.response?.status)) {
+        logger.debug({ repoFullName, iid: mr.iid, status: err.response.status }, 'GitLab refused the merge')
+        throw new GitConflictError('merge request was not merged', { webUrl: mr.web_url })
+      }
+      normalizeGitLabError(err, 'mergeBranch:merge')
+    }
+
+    // with fast-forward merges there is no merge commit; with squashing the
+    // squash commit is the new head
+    const mergeCommit = merged.merge_commit_sha || merged.squash_commit_sha || merged.sha
+
+    // Only administrators and project owners may delete merge requests,
+    // otherwise the merged one stays
+    try {
+      await fetchGitLabNothing(mrUrl, {
+        method: 'DELETE',
+        headers: buildHeaders(token),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      }, 'mergeBranch:delete')
+    } catch (err) {
+      logger.debug({ err, repoFullName, iid: mr.iid }, 'Delete merged merge request failed')
+    }
+
+    return mergeCommit
+  }
+
+  function mergeStatus(mr) {
+    return mr.detailed_merge_status || mr.merge_status
+  }
+
+  // Whether the temporary branch has been merged into base, whose head is
+  // baseHead: branchHead is an ancestor of baseHead, or a merge request from
+  // the branch was merged (squash merges leave no ancestor; the branch may have
+  // moved on when conflicts were resolved in GitLab)
+  async function isBranchMerged(token, repoFullName, { base, baseHead, branch, branchHead }) {
+    const mergeBaseUrl = new URL(`${projectUrl(repoFullName)}/repository/merge_base`)
+    mergeBaseUrl.searchParams.append('refs[]', branchHead)
+    mergeBaseUrl.searchParams.append('refs[]', baseHead)
+    try {
+      const mergeBase = await fetchGitLabJson(mergeBaseUrl.toString(), {
+        headers: buildHeaders(token),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      }, 'isBranchMerged:mergeBase')
+      if (mergeBase.id === branchHead) return true
+    } catch (err) {
+      // 404 when the commits have no common ancestor, 400 when branchHead is
+      // gone (unreachable after the branch was deleted)
+      const noMergeBase = err instanceof NotFoundError ||
+        (err instanceof ProviderRequestError && err.info?.status === 400)
+      if (!noMergeBase) throw err
+    }
+
+    const mergeRequestsUrl = new URL(`${projectUrl(repoFullName)}/merge_requests`)
+    mergeRequestsUrl.searchParams.set('state', 'merged')
+    mergeRequestsUrl.searchParams.set('source_branch', branch)
+    mergeRequestsUrl.searchParams.set('target_branch', base)
+    const mergeRequests = await fetchGitLabJson(mergeRequestsUrl.toString(), {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    }, 'isBranchMerged:mergeRequests')
+    return mergeRequests.length > 0
+  }
+
+  // zip
+  function getRepoZipball(token, repoFullName, sha) {
+    const url = new URL(`${projectUrl(repoFullName)}/repository/archive.zip`)
+    url.searchParams.set('sha', sha)
+    // Git LFS is not supported: import LFS pointers as files, like pulls do
+    // (GitLab 17.9+, before it the archive always has the LFS files)
+    url.searchParams.set('include_lfs_blobs', 'false')
+
+    return fetchGitLabStream(url.toString(), {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
+    }, 'getRepoZipball')
+  }
+
+
+
+  return {
+    maxConcurrency,
+    getUser,
+    getUserAndOrgs,
+    getPushPermission,
+    createRepo,
+    listUserRepos,
+    getBlobStream,
+    getBlobContent,
+    listBlobsAtCommit,
+    createCommit,
+    listNewCommitsWithStatus,
+    getBranchHead,
+    deleteBranch,
+    mergeBranch,
+    isBranchMerged,
+    getRepoZipball,
+  }
 }
 
-// zip
-function getRepoZipball(token, repoFullName, sha) {
-  const url = new URL(`${projectUrl(repoFullName)}/repository/archive.zip`)
-  url.searchParams.set('sha', sha)
-  // Git LFS is not supported: import LFS pointers as files, like pulls do
-  // (GitLab 17.9+, before it the archive always has the LFS files)
-  url.searchParams.set('include_lfs_blobs', 'false')
-
-  return fetchGitLabStream(url.toString(), {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
-  }, 'getRepoZipball')
-}
+// OAuth always talks to the admin-configured server
+const defaultClient = createApiClient({
+  url: Settings.gitlabSync.url,
+  apiUrl: Settings.gitlabSync.apiUrl,
+})
 
 export default {
-  maxConcurrency,
+  ...defaultClient,
   getOAuth2Url,
   exchangeCodeForToken,
   refreshAccessToken,
   revokeToken,
-  getUser,
-  getUserAndOrgs,
-  getPushPermission,
-  createRepo,
-  listUserRepos,
-  getBlobStream,
-  getBlobContent,
-  listBlobsAtCommit,
-  createCommit,
-  listNewCommitsWithStatus,
-  getBranchHead,
-  deleteBranch,
-  mergeBranch,
-  isBranchMerged,
-  getRepoZipball,
 }

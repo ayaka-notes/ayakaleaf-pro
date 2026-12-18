@@ -33,7 +33,7 @@ const GitSyncNeedPermissionModal = ({ projectSyncState, handleHide }: GitSyncNee
                 components={[
                   projectSyncState.repoFullName ? (
                     <a
-                      href={`${gitlabUrl}/${projectSyncState.repoFullName}`}
+                      href={`${projectSyncState.serverUrl || gitlabUrl}/${projectSyncState.repoFullName}`}
                       target="_blank"
                       rel="noreferrer noopener"
                     />
