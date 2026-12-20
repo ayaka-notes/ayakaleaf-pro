@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Chcete trvale smazat následující účty:",
   "about_to_restore_accounts": "Chcete obnovit následující uživatelské účty:",
   "about_to_restore_projects": "Chcete obnovit následující projekty:",
+  "access_hook_no_access": "V tuto chvíli nemáte přístup k __appName__. Zkuste to prosím později nebo se obraťte na správce.",
   "ask_proj_owner_to_unlink_from_current_x": "Požádejte vlastníka projektu (<0>__projectOwnerEmail__</0>), aby odpojil projekt od aktuálního repozitáře __provider__ a vytvořil propojení s jiným repozitářem.",
   "checking_project_x_status": "Kontroluji stav projektu na __provider__u",
   "create_project_in_x": "Vytvořit __provider__ repozitář.",

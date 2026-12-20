@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Olet poistamassa pysyvästi seuraavia tilejä:",
   "about_to_restore_accounts": "Olet palauttamassa seuraavia käyttäjätilejä:",
   "about_to_restore_projects": "Olet palauttamassa seuraavia projekteja:",
+  "access_hook_no_access": "Sinulla ei tällä hetkellä ole pääsyä palveluun __appName__. Yritä myöhemmin uudelleen tai ota yhteyttä ylläpitäjään.",
   "ask_proj_owner_to_unlink_from_current_x": "Pyydä projektin omistajaa (<0>__projectOwnerEmail__</0>) irrottamaan projekti nykyisestä __provider__-repositorystä ja yhdistämään se toiseen repositoryyn.",
   "checking_project_x_status": "Tarkistetaan projektin tilaa __provider__issa",
   "create_project_in_x": "Luo __provider__-repository",
