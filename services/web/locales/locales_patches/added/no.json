@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Du er i ferd med å slette følgende kontoer permanent:",
   "about_to_restore_accounts": "Du er i ferd med å gjenopprette følgende brukerkontoer:",
   "about_to_restore_projects": "Du er i ferd med å gjenopprette følgende prosjekter:",
+  "access_hook_no_access": "Du har ikke tilgang til __appName__ for øyeblikket. Prøv igjen senere, eller kontakt administratoren din.",
   "ask_proj_owner_to_unlink_from_current_x": "Be eieren av prosjektet (<0>__projectOwnerEmail__</0>) om å koble prosjektet fra det nåværende __provider__-repoet og opprette en tilkobling til et annet repo.",
   "checking_project_x_status": "Sjekker prosjektstatus i __provider__",
   "create_project_in_x": "Lag et __provider__-repository",

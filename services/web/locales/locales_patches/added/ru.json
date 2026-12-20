@@ -2,6 +2,7 @@
   "about_to_permanently_delete_accounts": "Следующие учётные записи будут удалены безвозвратно:",
   "about_to_restore_accounts": "Следующие учётные записи пользователей будут восстановлены:",
   "about_to_restore_projects": "Следующие проекты будут восстановлены:",
+  "access_hook_no_access": "Сейчас у вас нет доступа к __appName__. Повторите попытку позже или обратитесь к администратору.",
   "ask_proj_owner_to_unlink_from_current_x": "Попросите владельца проекта (<0>__projectOwnerEmail__</0>) отвязать проект от текущего репозитория __provider__ и создать подключение к другому репозиторию.",
   "checking_project_x_status": "Проверка статуса проекта на __provider__",
   "create_project_in_x": "Создать проект на __provider__",

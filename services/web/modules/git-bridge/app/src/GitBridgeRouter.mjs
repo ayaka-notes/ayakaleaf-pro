@@ -4,10 +4,15 @@ import AuthenticationController from "../../../../app/src/Features/Authenticatio
 import AuthorizationManager from "../../../../app/src/Features/Authorization/AuthorizationManager.mjs"
 import { parseReq, z, zz } from "../../../../app/src/infrastructure/Validation.mjs"
 import { requireUserFeature } from "../../../instance-features/app/src/UserFeatures.mjs"
+import AccessHook from "../../../access-hook/app/src/AccessHook.mjs"
 import GitBridgeApiController from "./GitBridgeApiController.mjs"
 
-// git-bridge reads a refusal as no access, and tells the git client so
-export const requireGitBridge = requireUserFeature('gitBridge')
+// git-bridge reads a refusal as no access, and tells the git client so. With
+// an access webhook, the user of the token also needs its allow
+export const requireGitBridge = [
+    requireUserFeature('gitBridge'),
+    AccessHook.requireTokenAccess,
+]
 
 const projectParamsSchema = z.object({
     params: z.object({ project_id: zz.objectId() }),
