@@ -1,0 +1,2 @@
+50 * * * * root flock -n /run/instance-stats-daily.lock -c 'bash /overleaf/cron/collect-instance-stats.sh' >> /var/log/overleaf/cron-instance-stats.log 2>&1
+*/10 * * * * root flock -n /run/instance-stats-fast.lock -c 'bash /overleaf/cron/collect-fast-stats.sh' >> /var/log/overleaf/cron-fast-stats.log 2>&1

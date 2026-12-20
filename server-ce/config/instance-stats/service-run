@@ -1,0 +1,15 @@
+#!/bin/sh
+# In-container Prometheus (instance-stats chart history).
+# Supervised by runit (my_init) — restarted automatically on crash.
+#
+# - scrapes the app's own probes: http://127.0.0.1:3000/metrics
+# - listens on loopback only (the admin UI queries it via the web process)
+# - data dir on the persistent overleaf volume
+mkdir -p /var/lib/overleaf/prometheus
+exec /usr/local/bin/prometheus \
+  --config.file=/etc/instance-stats/prometheus.yml \
+  --storage.tsdb.path=/var/lib/overleaf/prometheus \
+  --storage.tsdb.retention.time=30d \
+  --web.listen-address=127.0.0.1:9090 \
+  --web.enable-lifecycle \
+  2>&1
