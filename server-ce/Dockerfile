@@ -68,6 +68,8 @@ ADD server-ce/config/crontab-history /etc/cron.d/crontab-history
 RUN chmod 600 /etc/cron.d/crontab-history
 ADD server-ce/config/crontab-deletion /etc/cron.d/crontab-deletion
 RUN chmod 600 /etc/cron.d/crontab-deletion
+ADD server-ce/config/crontab-autoadd-invited /etc/cron.d/crontab-autoadd-invited
+RUN chmod 600 /etc/cron.d/crontab-autoadd-invited
 
 # Copy Phusion Image startup and shutdown scripts to their locations
 # ------------------------------------------------------------------
