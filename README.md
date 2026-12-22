@@ -68,6 +68,7 @@ Ayakaleaf Pro is an enhanced version of Overleaf with almost all features and ca
 - Track Changes (With Review and Comment Panel)
 - Full Project History(With Restore and Download)
 - Symbol Palette (Insert Math Symbols in One Click)
+- Optional Beginner Studio UX & CJK Typography (`OVERLEAF_STUDIO_UI_ENABLED=true` & `server-ce/Dockerfile.cjk`)
 - Full i18n Translation (Every UI String in 18 Languages)
 - ARM Support(x86_64/arm64 on Docker)
 
@@ -77,6 +78,34 @@ Last but not least, Ayakaleaf Pro is open-source, free to use and modify. You ca
 > Note: Ayakaleaf Pro is not affiliated with Overleaf, Inc. or its parent company, Digital Science. It is also *not Server Pro* Edition, which is a commercial product offered by Overleaf, Inc.
 > 
 > Ayakaleaf Pro is an independent project developed and maintained by the [ayaka-notes](https://github.com/ayaka-notes).
+
+## Beginner Studio UX & CJK Enhancements (Optional)
+
+Ayakaleaf Pro includes an **opt-in, zero-core-touch Studio UI overlay** (`OVERLEAF_STUDIO_UI_ENABLED=true`, default `false`) and an optional layered CJK image ([`server-ce/Dockerfile.cjk`](server-ce/Dockerfile.cjk)) built specifically for LaTeX beginners and Chinese/bilingual academic workflows:
+
+- **5 Academic Themes & Editorial Redesign** — *Fresh Green* (`清新绿`, Georgia / SIL OFL Gelasio + Songti paper style), *Celadon*, *Obsidian Dark* (with auto dark PDF filter), *Cobalt*, and *Forest*, across Login, Project Dashboard, and Editor with a unified 7-row `排版 ▾` typesetting popover.
+- **7 Built-in Chinese Templates** — Academic Paper (`gbt7714`), Fresh Green Notes, 16:9 Beamer Academic PPT, Multi-File Thesis, Lab Report, Math Proofs, and Academic CV.
+- **Beginner Authoring Suite** — IME-safe Slash Commands (`/`), Command Palette (`Cmd/Ctrl+K`), Offline MathJax 4.1.2 Inline Formula Preview, Floating Selection Mini-Bar (`B I 黑 楷 $ 引 ∑`), Visual Three-Line Table Builder (`Cmd/Ctrl+Shift+T`, with CSV/Markdown import), `.bib` Citation Picker & Project Switcher, `Cmd/Ctrl+V` Clipboard Screenshot Auto-Upload, and Smart Markdown → LaTeX Paste (`Cmd/Ctrl+Shift+V`).
+- **Chinese LaTeX Error Humanizer** — Plain-language Chinese compile diagnostics with click-to-jump and **1-click auto-fix** (switch to XeLaTeX, inject `\usepackage{ctex}`, or add missing packages).
+- **All-in-One CJK + Pandoc Image (`server-ce/Dockerfile.cjk`)** — Pre-installs open-source CJK/Latin fonts (`Noto CJK`, `WenQuanYi`, `AR PL`, `LXGW WenKai`, `Gelasio`, `JetBrains Mono`), `fontconfig` CJK aliases (`65-studio-cjk-aliases.conf`), TeX Live CJK & academic packages, and Pandoc (`ENABLE_PANDOC_CONVERSIONS=true`), ready to pair with Git-Bridge and MCP Server.
+
+| Fresh Green Login | Project Dashboard & 7 Chinese Templates |
+| :---: | :---: |
+| ![Fresh Green Login](doc/images/studio/login-fresh.png) | ![Project Dashboard](doc/images/studio/dashboard-fresh.png) |
+
+| Fresh Green Editor & Georgia/Songti PDF | Obsidian Dark Theme + Dark PDF + `排版 ▾` Popover |
+| :---: | :---: |
+| ![Fresh Green Editor](doc/images/studio/editor-fresh-notes.png) | ![Obsidian Dark Editor](doc/images/studio/editor-prefs-obsidian.png) |
+
+| Offline MathJax 4.1.2 Inline Formula Preview | Visual Three-Line Table Builder (CSV/MD Import) |
+| :---: | :---: |
+| ![Offline MathJax Preview](doc/images/studio/editor-math-preview.png) | ![Visual Table Builder](doc/images/studio/editor-table-builder.png) |
+
+| `.bib` Citation Picker | Chinese Error Humanizer (1-Click XeLaTeX Fix) |
+| :---: | :---: |
+| ![BibTeX Citation Picker](doc/images/studio/editor-bib-picker.png) | ![Chinese Error Humanizer](doc/images/studio/editor-error-humanizer.png) |
+
+See the full guides for all screenshots, keyboard shortcuts, and Docker quickstart: **[Beginner Studio UX & CJK Guide (English)](doc/studio-ui.md)** · **[简体中文使用指南](doc/studio-ui-zh.md)**.
 
 ## Installation
 

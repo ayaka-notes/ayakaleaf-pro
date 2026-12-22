@@ -68,6 +68,7 @@ Ayakaleaf Pro 是 Overleaf 的增强版本，具备几乎全部功能与能力�
 - 修订追踪（附带审阅与评论面板）
 - 完整项目历史（支持恢复和下载）
 - 符号面板（一键插入数学符号）
+- 可选的新手向 Studio 界面与中文排版增强（`OVERLEAF_STUDIO_UI_ENABLED=true` 与 `server-ce/Dockerfile.cjk`）
 - 完整 i18n 翻译（全部界面文字支持 18 种语言）
 - ARM 支持（Docker 上的 x86_64/arm64）
 
@@ -77,6 +78,34 @@ Ayakaleaf Pro 是 Overleaf 的增强版本，具备几乎全部功能与能力�
 > 注意：Ayakaleaf Pro 与 Overleaf, Inc. 及其母公司 Digital Science 没有任何关联。它也*不是 Server Pro* 版，后者是 Overleaf, Inc. 提供的商业产品。
 > 
 > Ayakaleaf Pro 是由 [ayaka-notes](https://github.com/ayaka-notes) 开发和维护的独立项目。
+
+## 新手向 Studio 界面与中文排版增强（可选）
+
+Ayakaleaf Pro 提供**零核心侵入、按需开启的 Studio 界面增强层**（`OVERLEAF_STUDIO_UI_ENABLED=true`，默认 `false`）以及可选的中文排版分层镜像（[`server-ce/Dockerfile.cjk`](../server-ce/Dockerfile.cjk)），专为 LaTeX 新手与中英文学术写作打造：
+
+- **5 套学术级主题与界面焕新**：支持**清新绿**（Georgia / SIL OFL Gelasio + 宋体纸感排版）、**青瓷**、**墨玉**（自动联动暗夜 PDF 滤镜）、**青黛**、**松烟**，覆盖登录页、项目主页与编辑器，并提供 7 行统一 `排版 ▾` 悬浮面板。
+- **7 套开箱即编译中文模板**：中文学术论文（`gbt7714`）、清新绿学术笔记、16:9 Beamer 学术 PPT、多文件学位论文、课程实验报告、数学笔记与学术简历。
+- **新手友好写作套件**：输入法安全斜杠命令（`/`）、命令面板（`Cmd/Ctrl+K`）、离线 MathJax 4.1.2 行内公式实时预览、选区悬浮快捷栏（`B I 黑 楷 $ 引 ∑`）、可视化三线表生成器（`Cmd/Ctrl+Shift+T`，支持 CSV/Markdown 导入）、`.bib` 文献引用选择器与项目快速切换、`Cmd/Ctrl+V` 截图自动上传插图、Markdown → LaTeX 智能粘贴（`Cmd/Ctrl+Shift+V`）。
+- **中文 LaTeX 报错解读与一键修复**：将编译日志转为易懂中文提示，支持点击跳行并一键切换 XeLaTeX、补全 `\usepackage{ctex}` 或缺失宏包。
+- **开箱即用中文 + Pandoc 镜像（`server-ce/Dockerfile.cjk`）**：预装 Noto CJK、文泉驿、AR PL、霞鹜文楷、Gelasio、JetBrains Mono 开源字体与 `65-studio-cjk-aliases.conf` 别名映射、TeX Live 中文学术宏包及 Pandoc（`ENABLE_PANDOC_CONVERSIONS=true`），并可搭配 Git-Bridge 与 MCP Server 使用。
+
+| 清新绿登录页 | 项目主页与 7 套中文学术模板 |
+| :---: | :---: |
+| ![清新绿登录页](images/studio/login-fresh.png) | ![项目主页](images/studio/dashboard-fresh.png) |
+
+| 清新绿编辑器与 Georgia/宋体 PDF | 墨玉深色主题 + 暗夜 PDF + `排版 ▾` 面板 |
+| :---: | :---: |
+| ![清新绿编辑器](images/studio/editor-fresh-notes.png) | ![墨玉深色主题](images/studio/editor-prefs-obsidian.png) |
+
+| 离线 MathJax 4.1.2 行内公式预览 | 可视化三线表生成器（CSV/MD 导入） |
+| :---: | :---: |
+| ![离线公式实时预览](images/studio/editor-math-preview.png) | ![可视化三线表生成器](images/studio/editor-table-builder.png) |
+
+| `.bib` 文献引用选择器 | 中文报错解读（一键 XeLaTeX 修复） |
+| :---: | :---: |
+| ![文献引用选择器](images/studio/editor-bib-picker.png) | ![中文报错一键修复](images/studio/editor-error-humanizer.png) |
+
+查看完整截图画廊、快捷键速查与 Docker 部署指南：**[简体中文使用指南](studio-ui-zh.md)** · **[English Guide](studio-ui.md)**。
 
 ## 安装
 

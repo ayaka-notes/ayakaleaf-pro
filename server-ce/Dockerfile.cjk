@@ -1,0 +1,111 @@
+# -----------------------------------------------------------------------------
+# Optional CJK & Beginner Studio Edition Image for Ayakaleaf Pro
+#
+# Layers open-source Chinese/Latin typography, TeX Live CJK & academic packages,
+# Pandoc document conversion, and enables the Beginner Studio UI by default on
+# top of the official Ayakaleaf Pro image.
+#
+# Build (official mirrors):
+#   docker build -f server-ce/Dockerfile.cjk -t ayakaleaf-pro-cjk:latest .
+#
+# Build (with China mainland mirrors, e.g. Tsinghua TUNA):
+#   docker build -f server-ce/Dockerfile.cjk \
+#     --build-arg APT_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/ubuntu \
+#     --build-arg CTAN_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/CTAN/systems/texlive/tlnet \
+#     -t ayakaleaf-pro-cjk:latest .
+# -----------------------------------------------------------------------------
+
+ARG BASE_IMAGE=ghcr.io/ayaka-notes/overleaf-pro:latest
+FROM ${BASE_IMAGE}
+
+# Optional mirrors (leave empty to use the image's default Ubuntu / CTAN mirrors)
+ARG APT_MIRROR=""
+ARG CTAN_MIRROR=""
+
+# 1. Install fontconfig, open-source CJK & Latin fonts, Pandoc, and zip
+RUN set -eux; \
+    if [ -n "${APT_MIRROR}" ] && [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
+      sed -i "s|http://archive.ubuntu.com/ubuntu|${APT_MIRROR}|g; s|http://security.ubuntu.com/ubuntu|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi; \
+    DEBIAN_FRONTEND=noninteractive apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      fontconfig \
+      fonts-noto-cjk \
+      fonts-noto-cjk-extra \
+      fonts-wqy-zenhei \
+      fonts-wqy-microhei \
+      fonts-arphic-ukai \
+      fonts-arphic-uming \
+      fonts-lxgw-wenkai \
+      fonts-jetbrains-mono \
+      pandoc \
+      zip; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
+# 2. Install TeX Live Chinese & common academic collections/packages (no doc/src bloat)
+RUN set -eux; \
+    if [ -n "${CTAN_MIRROR}" ]; then \
+      tlmgr option repository "${CTAN_MIRROR}"; \
+    fi; \
+    tlmgr option autobackup 0; \
+    tlmgr option docfiles 0; \
+    tlmgr option srcfiles 0; \
+    tlmgr update --self; \
+    tlmgr install \
+      collection-langchinese \
+      collection-xetex \
+      collection-luatex \
+      collection-latexrecommended \
+      collection-fontsrecommended \
+      luatexja \
+      gelasio \
+      anyfontsize \
+      pgf \
+      biblatex \
+      biber \
+      gbt7714 \
+      booktabs \
+      multirow \
+      caption \
+      algorithm2e \
+      ifoddpage \
+      relsize \
+      listings \
+      tcolorbox \
+      environ \
+      pdfcol \
+      xstring \
+      siunitx \
+      cleveref \
+      geometry \
+      fancyhdr \
+      titlesec \
+      enumitem \
+      natbib; \
+    tlmgr path add; \
+    mktexlsr
+
+# 3. Ensure Studio UI assets & CJK fontconfig aliases are present (supports building
+#    directly on top of current GHCR releases prior to upstream merge)
+COPY server-ce/studio/assets /etc/nginx/studio
+COPY server-ce/studio/nginx /etc/overleaf/studio/nginx
+COPY server-ce/studio/fontconfig/65-studio-cjk-aliases.conf /etc/fonts/conf.d/65-studio-cjk-aliases.conf
+COPY server-ce/init_scripts/190_studio_ui.sh /etc/my_init.d/190_studio_ui.sh
+RUN chmod +x /etc/my_init.d/190_studio_ui.sh \
+    && mkdir -p /etc/nginx/vhost-extras/overleaf \
+    && ln -sf /usr/share/fonts/truetype/lxgw-wenkai/LXGWWenKaiMono-Regular.ttf \
+              /etc/nginx/studio/fonts/LXGWWenKaiMono-Regular.ttf
+
+# 4. Register TeX Live OpenType/TrueType fonts with fontconfig & LuaTeX cache
+RUN set -eux; \
+    tl_fc=$(find /usr/local/texlive -name texlive-fontconfig.conf | head -n 1); \
+    if [ -n "${tl_fc}" ]; then \
+      ln -sf "${tl_fc}" /etc/fonts/conf.d/09-texlive.conf; \
+    fi; \
+    fc-cache -fv; \
+    if command -v luaotfload-tool >/dev/null 2>&1; then luaotfload-tool --update || true; fi
+
+# Enable Beginner Studio UI and Pandoc Word/Markdown import & export by default
+ENV OVERLEAF_STUDIO_UI_ENABLED="true"
+ENV ENABLE_PANDOC_CONVERSIONS="true"
