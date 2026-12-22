@@ -54,6 +54,13 @@ ADD server-ce/config/env.sh /etc/overleaf/env.sh
 ADD server-ce/nginx/nginx.conf.template /etc/nginx/templates/nginx.conf.template
 ADD server-ce/nginx/overleaf.conf /etc/nginx/sites-enabled/overleaf.conf
 ADD server-ce/nginx/clsi-nginx.conf /etc/nginx/sites-enabled/clsi-nginx.conf
+RUN mkdir -p /etc/nginx/vhost-extras/overleaf
+
+# Optional Beginner Studio UI overlay & CJK fontconfig aliases
+# ------------------------------------------------------------
+COPY server-ce/studio/assets /etc/nginx/studio
+COPY server-ce/studio/nginx /etc/overleaf/studio/nginx
+COPY server-ce/studio/fontconfig/65-studio-cjk-aliases.conf /etc/fonts/conf.d/65-studio-cjk-aliases.conf
 
 
 # Configure log rotation
@@ -114,6 +121,7 @@ ENV ADMIN_PRIVILEGE_AVAILABLE="true"
 ENV OVERLEAF_APP_NAME="Overleaf Community Edition"
 
 ENV OPTIMISE_PDF="true"
+ENV OVERLEAF_STUDIO_UI_ENABLED="false"
 
 ENV REQ_VALIDATION_MODE=enforce-log
 
