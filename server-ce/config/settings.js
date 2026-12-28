@@ -321,6 +321,12 @@ if (process.env.OVERLEAF_INVITE_TOKEN_SECRET) {
 
 // # OPTIONAL CONFIGURABLE SETTINGS
 
+// Sandboxed compiles do not inherit the environment, pass on the time zone.
+const timeZone = process.env.TZ?.trim()
+if (timeZone) {
+  settings.clsi.docker = { env: { TZ: timeZone } }
+}
+
 if (process.env.OVERLEAF_LEFT_FOOTER != null) {
   try {
     settings.nav.left_footer = JSON.parse(process.env.OVERLEAF_LEFT_FOOTER)
