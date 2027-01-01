@@ -5,7 +5,9 @@
   "main": "app.mjs",
   "scripts": {
     "start": "node app.mjs",
-    "nodemon": "node --watch app.mjs"
+    "nodemon": "node --watch app.mjs",
+    "test:unit:_run": "node --test 'test/unit/js/*.test.mjs'",
+    "test:unit": "yarn run test:unit:_run"
   },
   "version": "0.1.1",
   "dependencies": {

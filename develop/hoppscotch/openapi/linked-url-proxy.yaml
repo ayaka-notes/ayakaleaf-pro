@@ -34,9 +34,12 @@ paths:
         to the checked address. With `OVERLEAF_LINKED_URL_OUTBOUND_PROXY` the
         request goes through that proxy and only IP literals are checked.
         Redirects are followed by hand (up to 5), each one checked again. The
-        timeout is 30 s, and an answer whose `Content-Length` is over
-        `MAX_UPLOAD_SIZE` MB (default 50) is refused. The upstream status and
-        `Content-Type` are passed on, with `Cache-Control: no-store`. Callers:
+        timeout is 30 s, for the headers and then for every pause in the body.
+        An answer over `MAX_UPLOAD_SIZE` MB (default 50) is refused when its
+        `Content-Length` says so, and otherwise cut off soon after the limit: the
+        connection closes before the end of the body. The upstream request ends
+        when the caller hangs up. The upstream status and `Content-Type` are
+        passed on, with `Cache-Control: no-store`. Callers:
         `services/web/app/src/Features/Helpers/UrlHelper.mjs`
         (`wrapUrlWithProxy`, used by
         `services/web/app/src/Features/LinkedFiles/UrlAgent.mjs`,
@@ -83,7 +86,7 @@ paths:
                 type: string
                 example: 'Error: Blocked IP address: 127.0.0.1'
         '408':
-          description: The upstream request timed out.
+          description: The upstream request timed out before the first byte of the body.
           content:
             text/plain:
               schema:
