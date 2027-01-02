@@ -14,6 +14,7 @@ set -euo pipefail
 name=$1
 shift
 services="$(cd "$(dirname "$0")/.." && pwd)"
+node_version="$(tr -d '[:space:]' < "$services/../../../../.node-version")"
 state="$TOOLKIT_DIR/services/$name"
 
 aliases=(--network-alias "$name")
@@ -29,7 +30,7 @@ docker run --detach --name "${CONTAINER_PREFIX:-e2e-}$name" \
   --volume "$services/$name/server.mjs:/mock/server.mjs:ro" \
   --volume "$services/lib:/mock/lib:ro" \
   --volume "$state:/tls:ro" \
-  node:24-alpine node /mock/server.mjs
+  "node:${node_version}-alpine" node /mock/server.mjs
 
 echo "Waiting for $name..."
 for _ in $(seq 30); do
