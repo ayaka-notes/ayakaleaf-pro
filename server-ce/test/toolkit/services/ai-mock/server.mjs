@@ -1,14 +1,15 @@
 // A stand-in for the AI services of the workbench and error-assistant
 // modules: an OpenAI-compatible gateway (api.openai.com, streamed chat
 // completions and Responses API), Tavily web search (api.tavily.com) and the GitBook MCP
-// endpoint of the Overleaf documentation (docs.overleaf.com), and a web page
+// endpoint of the Overleaf documentation (docs.overleaf.com), and web pages
 // on news.example.com. The tests queue the model's replies; everything lives
 // in memory.
 //
 // Port 443 serves the four hosts over TLS, see services/lib/mock-server.mjs.
 // Port 8080 is the control API for the tests (http://ai-mock:8080/_mock/...):
 // reset, queue replies, set the search results, and read back the chat
-// requests and the search queries Overleaf sent.
+// requests and the search queries Overleaf sent, and whether it still
+// downloads the endless page.
 
 import crypto from 'node:crypto'
 import { HttpError, listen, send } from './lib/mock-server.mjs'
@@ -32,6 +33,7 @@ function reset() {
     webResults: [], // [{ title, url, content }]
     docsPages: [], // [{ title, link, content }]
     searches: [], // { service: 'web' | 'docs', query }
+    endlessPages: [], // { open }, one per request of the endless page
   }
 }
 reset()
@@ -374,7 +376,7 @@ const tavily = [
 
 // -------------------------------------------------------------------- news
 
-// A web page for web_fetch, which reads it through the linked-url-proxy
+// Web pages for web_fetch, which reads them through the linked-url-proxy
 const news = [
   [
     'GET',
@@ -392,6 +394,25 @@ const news = [
         ].join(''),
         { 'Content-Type': 'text/html; charset=utf-8' }
       )
+    },
+  ],
+  // Goes on until the other side hangs up
+  [
+    'GET',
+    /^\/endless$/,
+    ({ res }) => {
+      const page = { open: true }
+      state.endlessPages.push(page)
+      res.on('close', () => {
+        page.open = false
+      })
+      const text = 'More e2e news. '.repeat(1000)
+      const write = () => {
+        while (!res.destroyed && res.write(text));
+      }
+      res.writeHead(200, { 'Content-Type': 'text/plain' })
+      res.on('drain', write)
+      write()
     },
   ],
 ]
@@ -476,6 +497,13 @@ const control = [
     /^\/_mock\/searches$/,
     ({ res }) => {
       send(res, 200, state.searches)
+    },
+  ],
+  [
+    'GET',
+    /^\/_mock\/endless-pages$/,
+    ({ res }) => {
+      send(res, 200, state.endlessPages)
     },
   ],
 ]

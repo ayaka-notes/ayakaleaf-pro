@@ -2,6 +2,7 @@ import dns from 'dns/promises'
 import { sanitizeUrl } from 'strict-url-sanitise'
 import normalizeUrlPath from 'als-normalize-urlpath'
 import ipaddr from 'ipaddr.js'
+import { Transform } from 'node:stream'
 import { URL } from 'node:url'
 import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
@@ -10,6 +11,9 @@ import http from 'node:http'
 import https from 'node:https'
 import { HttpProxyAgent } from 'http-proxy-agent'
 import { HttpsProxyAgent } from 'https-proxy-agent'
+
+// How long a caller gets to hang up by itself after a body over the limit
+const OVER_LIMIT_GRACE_MS = 1000
 
 function isAllowedResource(targetUrl) {
   if (!Settings.allowedResources) return false
@@ -116,9 +120,13 @@ async function validateAndFetch(rawUrl, redirectCount = 0) {
     })
   }
 
+  const abortController = new AbortController()
   const opts = {
     redirect: 'manual',
     timeout: Settings.fetchTimeoutMs,
+    // Only for the body of a redirect or an error, which fetch-utils reads
+    size: Settings.maxUploadSize,
+    signal: abortController.signal,
     headers: Settings.userAgentHeader,
     agent,
   }
@@ -144,6 +152,8 @@ async function validateAndFetch(rawUrl, redirectCount = 0) {
     }
   } catch (err) {
     if (err instanceof RequestFailedError) {
+      // The body may be over the limit or stalled, do not keep receiving it
+      abortController.abort()
       const status = err.info.status
 
       // Handle redirects
@@ -169,6 +179,40 @@ async function validateAndFetch(rawUrl, redirectCount = 0) {
   }
 }
 
+// Passes the body on to res. The size is counted here as well, because
+// Content-Length may be missing, or give the compressed size.
+function relayBody(upstreamStream, res, onError) {
+  const idleTimer = setTimeout(() => {
+    const err = new Error('timeout while reading the response body')
+    err.info = { status: 408 }
+    onError(err)
+  }, Settings.fetchTimeoutMs)
+
+  let size = 0
+  const limiter = new Transform({
+    transform(chunk, _encoding, callback) {
+      idleTimer.refresh()
+      size += chunk.length
+      if (size > Settings.maxUploadSize) {
+        // Web has the same limit: with this chunk it sees that the file is too
+        // large and hangs up, where a broken connection would hide the reason.
+        this.push(chunk)
+        setTimeout(() => callback(new Error('file too large')), OVER_LIMIT_GRACE_MS)
+        return
+      }
+      callback(null, chunk)
+    },
+  })
+
+  res.on('close', () => {
+    clearTimeout(idleTimer)
+    upstreamStream.destroy()
+  })
+  upstreamStream.on('error', onError)
+  limiter.on('error', onError)
+  upstreamStream.pipe(limiter).pipe(res)
+}
+
 async function proxy(req, res) {
   try {
     const u = new URL(req.url, `http://${req.headers.host}`)
@@ -180,12 +224,18 @@ async function proxy(req, res) {
     }
 
     const { stream: upstreamStream, response, headers } = await validateAndFetch(targetUrl)
+    if (res.destroyed) {
+      upstreamStream.destroy()
+      return
+    }
 
     res.statusCode = response.status || 200
     res.setHeader('Content-Type', headers['content-type'] || 'application/octet-stream')
     res.setHeader('Cache-Control', 'no-store')
 
     function onError(err) {
+      // Destroying the upstream stream makes it fail once more
+      if (res.destroyed || res.writableEnded) return
       logger.info({ err, url: req.url }, 'linked-url-proxy request failed')
       try { upstreamStream.destroy() } catch (_) {}
       if (!res.headersSent) {
@@ -197,8 +247,7 @@ async function proxy(req, res) {
       }
     }
 
-    upstreamStream.on('error', onError)
-    upstreamStream.pipe(res)
+    relayBody(upstreamStream, res, onError)
 
   } catch (err) {
     const status = err.info?.status || 500

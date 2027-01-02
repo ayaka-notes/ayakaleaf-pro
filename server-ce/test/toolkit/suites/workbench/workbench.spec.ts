@@ -507,6 +507,25 @@ describe('the AI assistant', function () {
     })
   })
 
+  it('ends the download of a page it only reads the start of', function () {
+    const url = 'https://news.example.com/endless'
+    queueReplies(
+      { toolCalls: [{ name: 'web_fetch', args: { url } }] },
+      { text: 'The page has a lot of news.' }
+    )
+    openAssistant()
+    ask('What does the endless page say?')
+
+    panel().should('contain.text', 'The page has a lot of news.')
+    chatRequests().then(requests => {
+      expect(toolResults(requests[1])).to.contain('More e2e news.')
+    })
+    // The linked-url-proxy hung up on the page as well
+    aiMock('GET', '/endless-pages')
+      .its('body')
+      .should('deep.equal', [{ open: false }])
+  })
+
   it('does not read pages on the internal network', function () {
     // Two calls, so that the turn stays within AI_MAX_STEPS
     const urls = [
