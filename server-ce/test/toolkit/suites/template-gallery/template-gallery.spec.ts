@@ -798,6 +798,7 @@ describe('template permissions', function () {
     cy.findByRole('link', { name: 'Open as Template' })
     cy.findByRole('button', { name: 'Edit' }).should('not.exist')
     cy.findByRole('button', { name: 'Delete' }).should('not.exist')
+    getTemplate(templateId).should('not.have.any.keys', 'owner', 'project_id')
   })
 
   it('sends anonymous visitors to the login page', function () {

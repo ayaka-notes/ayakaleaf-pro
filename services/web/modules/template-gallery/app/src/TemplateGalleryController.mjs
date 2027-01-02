@@ -4,6 +4,7 @@ import Path from 'path'
 import ErrorController from '../../../../app/src/Features/Errors/ErrorController.mjs'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
+import AuthorizationManager from '../../../../app/src/Features/Authorization/AuthorizationManager.mjs'
 import ProjectAuditLogHandler from '../../../../app/src/Features/Project/ProjectAuditLogHandler.mjs'
 import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import TemplateGalleryManager from'./TemplateGalleryManager.mjs'
@@ -216,10 +217,25 @@ async function templatesCategoryPage(req, res, next) {
   }
 }
 
+// The source project and the owner are only for those who manage templates
+async function hideSourceFromNonManagers(req, template) {
+  if (!template) return
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const canManage =
+    userId &&
+    ((await AuthorizationManager.promises.isUserSiteAdmin(userId)) ||
+      Settings.templates?.user_id === userId)
+  if (!canManage) {
+    delete template.owner
+    delete template.project_id
+  }
+}
+
 async function templateDetailsPage(req, res, next) {
   const t = req.i18n.translate
   try {
     const template = await TemplateGalleryManager.getTemplate('_id', req.params.template_id)
+    await hideSourceFromNonManagers(req, template)
     res.render(Path.resolve(import.meta.dirname, '../views/template'), {
       title: `${t('template')}: ${template.name}`,
       template: JSON.stringify(template),
@@ -234,6 +250,7 @@ async function getTemplateJSON(req, res, next) {
   try {
     const { key, val } = req.query
     const template = await TemplateGalleryManager.getTemplate(key, val)
+    await hideSourceFromNonManagers(req, template)
     res.json(template)
   } catch (error) {
     next(error)
