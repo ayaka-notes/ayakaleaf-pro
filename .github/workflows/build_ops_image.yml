@@ -115,7 +115,7 @@ jobs:
       # --- We need to sync yarn.lock/i18 to ensure consistency ---
       - name: "Sync yarn.lock And Prepare .dockerignore"
         run: |
-          docker run --rm -v "$(pwd)":/workspace -w /workspace node:24.18.1 sh -c "corepack enable && yarn install --mode=update-lockfile"
+          docker run --rm -v "$(pwd)":/workspace -w /workspace "node:$(tr -d '[:space:]' < .node-version)" sh -c "corepack enable && yarn install --mode=update-lockfile"
           server-ce/bin/import_i18n_patch.sh
           cd ./server-ce/
           cp .dockerignore ../
@@ -149,8 +149,8 @@ jobs:
           tags: |
             overleaf-pro-base:ci
           no-cache: ${{ inputs.no_cache || false }}
-          cache-from: type=gha,scope=base-${{ matrix.arch }}-${{ hashFiles('server-ce/Dockerfile-base') }}
-          cache-to: type=gha,mode=max,scope=base-${{ matrix.arch }}-${{ hashFiles('server-ce/Dockerfile-base') }}
+          cache-from: type=gha,scope=base-${{ matrix.arch }}-${{ hashFiles('server-ce/Dockerfile-base', '.node-version') }}
+          cache-to: type=gha,mode=max,scope=base-${{ matrix.arch }}-${{ hashFiles('server-ce/Dockerfile-base', '.node-version') }}
           provenance: false
           sbom: false
       # --- End of Base Image ---
